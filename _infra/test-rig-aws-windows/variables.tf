@@ -130,10 +130,11 @@ variable "max_run_hours" {
 
 variable "backstop_stop_schedule" {
   description = <<-EOT
-    When the daily backstop stops the machine if it is still running, as an
-    EventBridge Scheduler expression in UTC. The default, 09:00 UTC, is 02:00
-    or 01:00 on the US west coast. null (in terraform.tfvars; `-var` cannot
-    pass a null) turns the backstop off.
+    When the daily backstop ends every test machine that still exists, the
+    named owners' too, as an EventBridge Scheduler expression in UTC. The
+    default, 09:00 UTC, is 02:00 or 01:00 on the US west coast. null (in
+    terraform.tfvars; `-var` cannot pass a null) turns the backstop off, and
+    session.sh then makes no named rig.
   EOT
   type        = string
   default     = "cron(0 9 * * ? *)"
