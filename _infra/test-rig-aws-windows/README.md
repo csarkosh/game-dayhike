@@ -317,8 +317,10 @@ What this rests on:
   idle watchdog is in the image. A new `image_id`, size or start-up script reaches named rigs at
   the next apply of the template.
 
-The owned rigs write their desktop password to `<password_parameter>-owned`, which holds the last
-booted one's.
+Each owned rig writes its desktop password to `<password_parameter>-owned-<owner>-<rig>`, read
+from its tags at boot. Until 2026-12-02 they shared one name: two rigs made together wrote it in
+the same second, one write was lost, and that rig's set-up failed with no Chrome. The idle
+watchdog ended it.
 
 ### What a change does to the machine
 

@@ -17,16 +17,22 @@
 locals {
   owned_name = "${local.name}-owned"
 
-  # The first machine's script with a password parameter of the owned machines'
-  # own, `<password_parameter>-owned`, which the role's policy already allows.
-  # They all write the same one, so it holds the last booted's password.
-  owned_setup_script = replace(replace(templatefile("${path.module}/setup.ps1", {
-    region             = var.region
-    desktop_user       = var.desktop_user
-    password_parameter = "${var.password_parameter}-owned"
-    display_width      = var.display_width
-    display_height     = var.display_height
-  }), "/(?m)^[ \\t]*#.*\\r?\\n/", ""), "/(?m)^[ \\t]*\\r?\\n/", "")
+  # The first machine's script, writing the password to a parameter of this
+  # machine's own, `<password_parameter>-owned-<owner>-<rig>`, which the role's
+  # policy already allows. One template serves every named rig, so the name is
+  # read at boot from the machine's tags. It cannot be one name for all: two
+  # machines made together write in the same second, one write is lost, and that
+  # machine's set-up fails before its desktop is logged on (seen 2026-12-02).
+  # A tag that cannot be read must not stop the script, whose next act is to arm
+  # the stop timer, so the name then ends in a random number.
+  owned_parameter_line = join("", [
+    "$PasswordParameter = '${var.password_parameter}-owned-' + $(try { ",
+    "$h = @{ 'X-aws-ec2-metadata-token' = \"$(Invoke-RestMethod -Method Put -Uri 'http://169.254.169.254/latest/api/token' -Headers @{ 'X-aws-ec2-metadata-token-ttl-seconds' = '60' } -TimeoutSec 5 -UseBasicParsing)\" }; ",
+    "('owner', 'rig' | ForEach-Object { Invoke-RestMethod -Uri \"http://169.254.169.254/latest/meta-data/tags/instance/$_\" -Headers $h -TimeoutSec 5 -UseBasicParsing }) -join '-' ",
+    "} catch { \"unread-$(Get-Random)\" })",
+  ])
+
+  owned_setup_script = replace(local.setup_script, "$PasswordParameter = '${var.password_parameter}'", local.owned_parameter_line)
 
   owned_user_data = replace(local.user_data, base64gzip(local.setup_script), base64gzip(local.owned_setup_script))
 }
@@ -85,6 +91,11 @@ resource "aws_launch_template" "owned" {
   }
 
   lifecycle {
+    precondition {
+      condition     = strcontains(local.owned_setup_script, local.owned_parameter_line)
+      error_message = "setup.ps1 no longer sets $PasswordParameter on a line of its own, so the owned machines would all write one parameter."
+    }
+
     precondition {
       condition     = length(local.owned_user_data) <= 16384
       error_message = "The owned machines' start-up script is ${length(local.owned_user_data)} bytes; EC2 user data is capped at 16384."
