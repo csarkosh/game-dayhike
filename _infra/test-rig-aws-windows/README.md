@@ -209,7 +209,7 @@ terraform init
 terraform apply                     # create it (it starts, and sets itself up on first boot)
 terraform apply -var running=false  # stop it: the disk is kept and billed, nothing else is
 terraform apply                     # start it again (running defaults to true)
-terraform destroy                   # delete it and everything above, disk included
+terraform destroy                   # delete it and everything above, disk included; no named rig may be running
 ```
 
 Create it running, and let the set-up finish before stopping it. A new machine must never be
@@ -307,7 +307,12 @@ What this rests on:
   destroy. The next unnamed `up` also adds the `owner = shared` tag to the state's machine, in place.
 - **No apply from a checkout older than this.** Its configuration has neither resource, so it
   would remove the template and point the backstop back at the state's ids alone. `up --name`
-  checks both before it launches; a rig already running would be left with its own two guards.
+  checks both before it launches, and the unnamed `up` refuses a main checkout without the
+  sweep; the engine's `round.sh`, an older `session.sh` and a hand's `terraform apply` check
+  nothing, and a rig already running would be left with its own two guards.
+- **No `terraform destroy` while a named rig runs.** It knows nothing of them: it would remove
+  the sweep and what they stand on (their route out, the role's policies) and then fail on the
+  network they still use. `session.sh status` first.
 - **An image** (`image_id` in `terraform.tfvars`): without one there is no template, since the
   idle watchdog is in the image. A new `image_id`, size or start-up script reaches named rigs at
   the next apply of the template.

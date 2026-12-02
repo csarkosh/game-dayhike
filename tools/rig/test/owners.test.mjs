@@ -2,7 +2,7 @@
 // forward: a fake account kept in a JSON file. No machine is made and nothing is asked of AWS. The
 // script runs from a repository of its own in a temporary directory, so that the root it finds is
 // an empty one.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -48,7 +48,7 @@ if (cmd === 'ec2 describe-instances') {
 } else if (cmd === 'scheduler get-schedule') {
   console.log('ENABLED\\t' + cloud.backstop);
 } else if (cmd === 'ssm describe-instance-information') {
-  console.log('Online');
+  console.log(cloud.offline ? 'ConnectionLost' : 'Online');
 } else { console.error('the fake has no ' + cmd); process.exit(2); }
 `;
 
@@ -75,7 +75,8 @@ beforeEach(() => {
   lab = join(dir, 'lab');
   cloudFile = join(dir, 'cloud.json');
   const bin = join(dir, 'bin');
-  for (const d of [join(repo, 'tools/rig'), join(repo, '_infra/test-rig-aws-windows/.terraform'), lab, bin]) mkdirSync(d, { recursive: true });
+  for (const d of [join(repo, 'tools/rig'), join(repo, '_infra/test-rig-aws-windows/.terraform'), join(repo, '_infra/modules/aws-test-rig-windows'), lab, bin]) mkdirSync(d, { recursive: true });
+  writeFileSync(join(repo, '_infra/modules/aws-test-rig-windows/sweep.tf'), '');
   execFileSync('git', ['init', '-q', repo]);
   copyFileSync(new URL('../session.sh', import.meta.url), join(repo, 'tools/rig/session.sh'));
   executable(join(bin, 'aws'), fakeAws);
@@ -89,7 +90,7 @@ beforeEach(() => {
   }));
   env = {
     PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`,
-    HOME: dir, FAKE_CLOUD: cloudFile, ENGINE_LAB: lab, RIG_FORWARD: join(bin, 'forward.sh'), RIG_OWNER_PORT: '9400',
+    HOME: dir, FAKE_CLOUD: cloudFile, ENGINE_LAB: lab, RIG_FORWARD: join(bin, 'forward.sh'), RIG_OWNER_PORT: '9400', RIG_SETTLE_SECONDS: '0',
   };
 });
 
@@ -143,6 +144,42 @@ describe('a named owner\'s rigs', () => {
     expect(forwards('gameplay')).toEqual(['forward-9400.pid', 'forward-9401.pid']);
   });
 
+  it('are made anew in place of one stopped by hand, which their down still ends', () => {
+    run('up', '--name', 'gameplay');
+    const c = cloud();
+    c.instances[1].state = 'stopped';
+    setCloud(c);
+    const again = run('up', '--name', 'gameplay');
+    expect(again.status, again.out).toBe(0);
+    expect(live()).toEqual(['i-new001', 'i-new002', 'i-shared0']);
+    run('down', '--name', 'gameplay');
+    expect(live()).toEqual(['i-shared0']);
+  });
+
+  it('are not made or forwarded by an up its down has overtaken', async () => {
+    setCloud({ offline: true });
+    const up = spawn('/bin/bash', [join(repo, 'tools/rig/session.sh'), 'up', '--name', 'gameplay'], { env, stdio: 'ignore' });
+    const ended = new Promise((resolve) => up.on('exit', resolve));
+    while (!calls().includes('describe-instance-information')) await new Promise((r) => setTimeout(r, 50));
+    const down = run('down', '--name', 'gameplay');
+    expect(down.status, down.out).toBe(0);
+    expect(down.out).toContain('which was still running');
+    await ended;
+    expect(live()).toEqual(['i-shared0']);
+    expect(forwards('gameplay')).toEqual([]);
+  }, 30_000);
+
+  it('can be seen and ended without the lab disk', () => {
+    run('up', '--name', 'gameplay');
+    const pid = pidOf('gameplay', 'forward-9400.pid');
+    const elsewhere = { env: { ...env, ENGINE_LAB: join(dir, 'unmounted') }, encoding: 'utf8', timeout: 30_000 };
+    const script = join(repo, 'tools/rig/session.sh');
+    expect(spawnSync('/bin/bash', [script, 'status', '--name', 'gameplay'], elsewhere).stdout).toContain('i-new001 running; no forward on this Mac');
+    expect(spawnSync('/bin/bash', [script, 'down', '--name', 'gameplay'], elsewhere).status).toBe(0);
+    expect(live()).toEqual(['i-shared0']);
+    process.kill(pid);
+  });
+
   it('are the only ones their down ends, forwards and all', () => {
     run('up', '--name', 'gameplay');
     run('up', '--name', 'visuals');
@@ -176,7 +213,7 @@ describe('a named owner\'s rigs', () => {
     expect(all.status, all.out).toBe(0);
     expect(all.out).toContain('owner shared: i-shared0 running, g4dn.xlarge in us-east-1, launched 2026-12-02T09:00:00+00:00; 127.0.0.1:9333: Chrome/1');
     expect(all.out).toContain('owner gameplay: i-new001 running, g4dn.xlarge in us-east-1, launched 2026-12-02T10:00:00+00:00; 127.0.0.1:9400: Chrome/1');
-    expect(all.out).toContain('owner shared: i-west stopped, g4dn.xlarge in us-west-2');
+    expect(all.out).toContain('owner unknown: i-west stopped, g4dn.xlarge in us-west-2 (not us-east-1: neither');
   });
 
   it('are not made without the template, or while the daily backstop is not the sweep', () => {
@@ -211,6 +248,14 @@ describe('a named owner\'s rigs', () => {
 });
 
 describe('the unnamed rigs', () => {
+  it('are not applied from a main checkout without the sweep', () => {
+    rmSync(join(repo, '_infra/modules/aws-test-rig-windows/sweep.tf'));
+    const up = run('up', '1');
+    expect(up.status).toBe(2);
+    expect(up.out).toContain('is older than this script');
+    expect(calls()).not.toContain('terraform apply');
+  });
+
   it('are still applied from the root with the count asked for', () => {
     const up = run('up', '1');
     expect(up.status, up.out).toBe(0);

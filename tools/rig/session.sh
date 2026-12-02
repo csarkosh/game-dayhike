@@ -182,7 +182,12 @@ up_owned() {
   [ -x "$forward" ] || { echo "no forward script at $forward: run npm install in this checkout first" >&2; exit 2; }
   minutes=$(owned_ready) || exit 2
   dir=$(owner_dir); mkdir -p "$dir"
+  # So that a `down` meanwhile can end this `up` before it makes or forwards anything more.
+  echo $$ > "$dir/up.pid"
+  trap 'rm -f "$(owner_dir)/up.pid"' EXIT
   rows=$(owned) || { echo "could not ask AWS for $name's rigs" >&2; exit 1; }
+  # A rig stopped by hand is no rig to work on: another is made; `down` ends it.
+  rows=$(printf '%s\n' "$rows" | awk '$2 == "pending" || $2 == "running"')
   have=$(printf '%s' "$rows" | grep -c . || true)
   # Forwards left from rigs that have since ended.
   for f in "$dir"/forward-*.pid; do
@@ -220,8 +225,8 @@ up_owned() {
   return "$failed"
 }
 
+# Looking and ending need no lab disk: only this Mac's forwards are recorded on it.
 status_owned() {
-  need_lab
   local rows id state n port
   rows=$(owned) || { echo "could not ask AWS for $name's rigs" >&2; exit 1; }
   if [ -z "$rows" ]; then echo "$name has no rig"; return; fi
@@ -232,18 +237,37 @@ status_owned() {
   done <<< "$rows"
 }
 
-down_owned() {
-  need_lab
-  local f ids rows
-  for f in "$(owner_dir)"/forward-*.pid; do
-    [ -f "$f" ] && end_forward "$f"
-  done
+# An `up` of this owner still at work on this Mac, ended: or it would make rigs behind this `down`.
+end_up() {
+  local file pid
+  file="$(owner_dir)/up.pid"
+  pid=$(cat "$file" 2>/dev/null) || return 1
+  rm -f "$file"
+  ps -p "$pid" -o command= 2>/dev/null | grep -qF -- session.sh || return 1
+  kill "$pid" 2>/dev/null || return 1
+  say "ended $name's 'up', which was still running"
+}
+# Ends what AWS lists for this owner; prints nothing and succeeds when there is nothing.
+end_listed() {
+  local rows ids
   rows=$(owned) || { echo "could not ask AWS for $name's rigs: nothing ended; run it again" >&2; exit 1; }
   ids=$(printf '%s\n' "$rows" | awk '{print $1}' | tr '\n' ' ')
-  if [ -z "${ids// /}" ]; then say "$name has no rig"; return; fi
+  [ -n "${ids// /}" ] || return 0
   say "ending $name's $ids"
   # shellcheck disable=SC2086
   aws ec2 terminate-instances --region "$region" --instance-ids $ids --query 'TerminatingInstances[].[InstanceId,CurrentState.Name]' --output text | sed 's/^/  /'
+}
+down_owned() {
+  local f interrupted=0 said
+  end_up && interrupted=1
+  for f in "$(owner_dir)"/forward-*.pid; do
+    [ -f "$f" ] && end_forward "$f"
+  done
+  [ -d "$lab" ] || say "the lab disk is not mounted: no forward of this Mac's is closed"
+  said=$(end_listed)
+  if [ -n "$said" ]; then echo "$said"; else say "$name has no rig"; fi
+  # A launch the interrupted `up` had already sent may show only now.
+  if [ "$interrupted" = 1 ]; then sleep "${RIG_SETTLE_SECONDS:-20}"; end_listed; fi
 }
 
 # Every live rig in the account's two rig regions, whoever's. The unnamed sessions' are the
@@ -262,8 +286,10 @@ status_all() {
   while IFS=$'\t' read -r id state launched type owner tag n r; do
     [ -n "$id" ] || continue
     if [ "$owner" = None ]; then
-      if [ "$tag" = test-rig ]; then owner=shared; else owner=unknown; fi
+      if [ "$tag" = test-rig ] && [ "$r" = "$region" ]; then owner=shared; else owner=unknown; fi
     fi
+    # The state, the named owners and the daily sweep are all in one region.
+    [ "$r" = "$region" ] || r="$r (not $region: neither 'down' nor the daily sweep reaches it)"
     port=""
     if [ "$owner" = shared ]; then
       i=$(printf '%s\n' "$shared" | grep -nx -- "$id" | cut -d: -f1 || true)
@@ -301,6 +327,8 @@ up() {
   [ "$count" -le 32 ] || { echo "up: the rig count is at most 32, not $count" >&2; exit 2; }
   if [ -n "$name" ]; then up_owned "$count" "$channel"; return; fi
   need_root; need_lab
+  # An apply from a checkout without the sweep would remove it, and the named owners' template.
+  [ -f "$root/../modules/aws-test-rig-windows/sweep.tf" ] || { echo "the main checkout ($main) is older than this script: its apply would remove the daily sweep and the named owners' template. Update it first" >&2; exit 2; }
   dir=$(session_dir); mkdir -p "$dir"
   started=$(date +%s)
   say "making $count rig(s) from the image (about 8 minutes to Chrome); the apply's log is $dir/apply.log"
