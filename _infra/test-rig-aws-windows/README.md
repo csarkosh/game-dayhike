@@ -35,7 +35,8 @@ Resources and data sources are the module's, at `module.test_rig.<address>`.
 | `aws_security_group.test_rig` | No inbound rule at all (`ingress = []`, so one added outside Terraform is removed); all outbound. |
 | `aws_default_security_group.test_rig` | Takes over this VPC's default security group and leaves it with no rules. |
 | `aws_iam_role.test_rig` + instance profile + policies | The machine's identity, with `aws_iam_role_policy_attachments_exclusive` and `aws_iam_role_policies_exclusive` holding its policies to exactly these; see [Identity](#identity). |
-| `aws_scheduler_schedule.backstop` + its role | Stops the machine once a day at 09:00 UTC if it is still running; see [It stops itself](#it-stops-itself). |
+| `aws_scheduler_schedule.backstop` + its role, `aws_sfn_state_machine.sweep` + its role | Once a day at 09:00 UTC, ends every machine tagged `purpose = test-rig`; see [It stops itself](#it-stops-itself). |
+| `aws_launch_template.owned` (with `image_id`) | What a named owner's rigs are launched from; see [A session's own rigs](#a-sessions-own-rigs). |
 | `aws_budgets_budget.test_rig` (optional) | A monthly alert, created only with `budget_enabled = true`. |
 | `../modules/aws-test-rig-windows/setup.ps1` | The start-up script, passed as user data; see [The first boot](#the-first-boot). |
 | `moved.tf` | The resources' earlier addresses, from before they moved into the module; see [The move into the module](#the-move-into-the-module). |
@@ -127,8 +128,9 @@ read before going on.
    offered there up to 24 hours after a tagged resource exists, and activation takes up to 24
    hours more; until then the budget reads $0.
 4. **Names.** The `apply` fails, without touching anything that exists, if the account already
-   has any of: IAM role and instance profile `test-rig`, IAM role `test-rig-backstop-stop`,
-   EventBridge Scheduler schedule `test-rig-backstop-stop`, or budget `test-rig`. Check first:
+   has any of: IAM role and instance profile `test-rig`, IAM roles `test-rig-backstop-stop` and
+   `test-rig-sweep`, EventBridge Scheduler schedule `test-rig-backstop-stop`, Step Functions state
+   machine `test-rig-sweep`, launch template `test-rig-owned`, or budget `test-rig`. Check first:
 
    ```bash
    aws iam get-role --role-name test-rig; aws iam get-role --role-name test-rig-backstop-stop
@@ -175,7 +177,7 @@ read before going on.
 | 11 | `& 'C:\Program Files\NICE\DCV\Server\bin\dcv.exe' describe-session console --json` | Parses as JSON (no byte-order mark, not UTF-16); `num-of-connections` is `0`. |
 | 12 | The probe (see [The first run's probe](#the-first-runs-probe)) | `PASS`. Read every `WARNING`. Record the renderer string, the `chrome.exe` lines, `featureStatus`, the WebGPU adapter, `refreshHz`, the adapter list and `browserImds`. The screen is 1920 × 1080 (a different size fails). The desktop is on the NVIDIA adapter; a Microsoft Basic Display Adapter may be listed as well, `inactive`, driving no display. If it fails only on `rasterization` or `gpu_compositing`, run it again with `--ignore-gpu-blocklist` and record both. |
 | 13 | **Stop, then plan** (`terraform apply -var running=false`, then `terraform plan -var running=false`), and the plan for the next start (`terraform plan`) | `describe-instances` reads `stopped`, not `terminated`. The stopped plan shows **No changes**. The plan for the next start shows exactly **0 to add, 1 to change, 0 to destroy**: `module.test_rig.aws_ec2_instance_state.test_rig` updated in place, `"stopped" -> "running"`. This is the one check of what no test here can show: that nothing AWS reports differently about a stopped machine (its public address, its public name, its root volume's tags) makes Terraform want to change or replace it. Refuse any other plan, above all one that says `module.test_rig.aws_instance.test_rig` "must be replaced", until it is understood. |
-| 14 | `aws scheduler get-schedule --region us-east-1 --name test-rig-backstop-stop` | The target's input names this instance id. |
+| 14 | `aws scheduler get-schedule --region us-east-1 --name test-rig-backstop-stop` | The target is the state machine `test-rig-sweep`. |
 | 15 | The timer check (see [It stops itself](#it-stops-itself)) | Step 1 stops the machine about 15 minutes after its start; step 2, with the one-time trigger removed by hand, about 15 minutes after its restart, and its log shows `0 one-time trigger(s)`; step 3's start, with the default back, is still running after 20 minutes. |
 
 ### After a `terraform destroy`
@@ -207,7 +209,7 @@ terraform init
 terraform apply                     # create it (it starts, and sets itself up on first boot)
 terraform apply -var running=false  # stop it: the disk is kept and billed, nothing else is
 terraform apply                     # start it again (running defaults to true)
-terraform destroy                   # delete it and everything above, disk included
+terraform destroy                   # delete it and everything above, disk included; no named rig may be running
 ```
 
 Create it running, and let the set-up finish before stopping it. A new machine must never be
@@ -244,7 +246,7 @@ state made before `rig_count` existed plans no change on it. Each copy
 (`module.test_rig.aws_instance.extra[n-1]`, tagged `rig = n`) is the first over again: the same
 image, start-up script, size, subnet, security group and identity, its own disk and its own
 Chrome. Every machine starts and stops with `running`, carries the same `max-run-minutes` tag,
-and is stopped by the same daily backstop (its schedule's target lists every id). A copy writes
+and is ended by the same daily sweep. A copy writes
 its desktop password to `<password_parameter>-n`; the first keeps `<password_parameter>`.
 
 ```bash
@@ -265,12 +267,65 @@ fresh machine); every later start is a boot. Lowering it destroys the copies abo
 without touching the first. The on-demand quota for G instances (768 vCPUs a region on this
 account) allows 192 of `g4dn.xlarge`; `rig_count` stops at 32.
 
+### A session's own rigs
+
+Since 2026-12-02, two sessions can each have rigs at once. A session names itself, and its rigs
+are its own:
+
+```bash
+tools/rig/session.sh up 1 --name gameplay     # one rig for "gameplay", forwarded on the first free port from 9400
+tools/rig/session.sh status                   # every live rig in the account: owner, launch time, port
+tools/rig/session.sh status --name gameplay   # gameplay's only
+tools/rig/session.sh down --name gameplay     # ends gameplay's only
+```
+
+A named owner's rigs are not in the Terraform state. The script launches them from the launch
+template `test-rig-owned` (`../modules/aws-test-rig-windows/owners.tf`) and ends them with the EC2
+API: no apply, no state lock, nothing for another session's apply to replace or destroy. They are
+found by their tags (`purpose = test-rig`, `owner = <name>`), and share the network, the
+identity, the image, the run cap, the idle watchdog the image carries, the budget's tag and the
+daily sweep. Their disk and their price are a rig's ($0.715 an hour). Pick a name per session:
+two sessions that give the same one share its rigs.
+
+Without `--name`, `up` and `down` are what they were: the state's rigs (`owner = shared`), applied
+from the main checkout, one set for every session that names no one. `down` without a name never
+ends a named owner's rig. The engine's `round.sh` uses the state's rigs only; with named ones, run
+`chain.mjs --ports` over the ports `up` printed.
+
+What this rests on:
+
+- **One apply, once**, to make the template and the sweep. It creates and ends no machine:
+
+  ```bash
+  M=module.test_rig
+  terraform apply -target=$M.aws_launch_template.owned -target=$M.aws_scheduler_schedule.backstop \
+    -target=$M.aws_iam_role_policy.sweep -target=$M.aws_iam_role_policy_attachments_exclusive.sweep \
+    -target=$M.aws_iam_role_policies_exclusive.sweep
+  ```
+
+  Run it from the main checkout, up to date with `main`. Its plan reads 6 to add, 3 to change, 0 to
+  destroy. The next unnamed `up` also adds the `owner = shared` tag to the state's machine, in place.
+- **No apply from a checkout older than this.** Its configuration has neither resource, so it
+  would remove the template and point the backstop back at the state's ids alone. `up --name`
+  checks both before it launches, and the unnamed `up` refuses a main checkout without the
+  sweep; the engine's `round.sh`, an older `session.sh` and a hand's `terraform apply` check
+  nothing, and a rig already running would be left with its own two guards.
+- **No `terraform destroy` while a named rig runs.** It knows nothing of them: it would remove
+  the sweep and what they stand on (their route out, the role's policies) and then fail on the
+  network they still use. `session.sh status` first.
+- **An image** (`image_id` in `terraform.tfvars`): without one there is no template, since the
+  idle watchdog is in the image. A new `image_id`, size or start-up script reaches named rigs at
+  the next apply of the template.
+
+The owned rigs write their desktop password to `<password_parameter>-owned`, which holds the last
+booted one's.
+
 ### What a change does to the machine
 
 | Change | What happens |
 |---|---|
 | `running` | The machine is started or stopped. |
-| `rig_count` | Raised: copies of the machine are created (refused while `running = false`), each running its first-boot set-up unless `image_id` is set; the backstop's target and the role's inline policy change in place. Lowered: the copies above the new count are destroyed, disks and all; the first machine is never touched. See [Several machines at once](#several-machines-at-once). |
+| `rig_count` | Raised: copies of the machine are created (refused while `running = false`), each running its first-boot set-up unless `image_id` is set; the instance role's inline policy is unchanged. Lowered: the copies above the new count are destroyed, disks and all; the first machine is never touched. See [Several machines at once](#several-machines-at-once). |
 | `instance_type` | The provider stops the machine, changes its size and **starts it again**, whatever `running` says; the running/stopped setting is then applied again (it is re-made after any change to the machine), so a machine meant to be stopped ends stopped. The disk is kept. |
 | `max_run_hours` | The instance tag `max-run-minutes` changes in place. Nothing is restarted or replaced; the new limit applies from the machine's next boot. The running/stopped setting is applied again, as above. |
 | `disk_size_gb` | The disk grows in place, running or stopped (Windows' partition then needs extending by hand). A smaller size is refused by AWS. |
@@ -383,7 +438,9 @@ The instance role has:
   on all of them, and the machine has no reason to read any, its own password included.
 
 Nothing else: nothing on Route53, no other bucket, no other instance. The backstop's role may
-call `ec2:StopInstances` on this one instance. Both roles' policies are held to exactly these:
+start the sweep's state machine and nothing else; the sweep's role may list instances and
+terminate those tagged `purpose = test-rig`. The instance and backstop roles' policies, and the
+sweep's, are held to exactly these:
 `aws_iam_role_policy_attachments_exclusive` and `aws_iam_role_policies_exclusive` remove, at the
 next apply, any managed or inline policy attached to either role in any other way.
 
@@ -598,13 +655,15 @@ A running machine costs $0.715 an hour; one forgotten for a month about $526. Tw
    script turns it into a restart a minute away instead of asking the launch agent for one. The
    task never starts late: a shutdown missed while the machine was off does not fire at a later
    boot.
-2. **From outside, once a day:** an EventBridge Scheduler schedule calls `TerminateInstances`
-   (`StopInstances` until 2026-10-29) on every machine at 09:00 UTC (`backstop_stop_schedule`;
-   `null` in `terraform.tfvars` turns it off): 05:00 in US Eastern daylight time, 04:00 in US
-   Eastern standard time. It catches a machine whose Windows never came up far enough to run the
-   task. It runs at that fixed hour whatever the machine is doing, so it also ends a machine
-   started just before it; start a run at least four hours clear of it. Ending a machine already
-   gone does nothing.
+2. **From outside, once a day:** an EventBridge Scheduler schedule starts a Step Functions state
+   machine (`test-rig-sweep`) at 09:00 UTC (`backstop_stop_schedule`; `null` in
+   `terraform.tfvars` turns it off), which is 05:00 in US Eastern daylight time, 04:00 in US
+   Eastern standard time. It lists the region's machines tagged `purpose = test-rig` and ends
+   every one: the state's and a named owner's alike (until 2026-12-02 the schedule named the
+   state's ids; until 2026-10-29 it stopped them). It catches a machine whose Windows never came up
+   far enough to run the task. It runs at that fixed hour whatever the machine is doing, so it
+   also ends a machine started just before it; start a run at least four hours clear of it. A
+   state machine bills nothing while idle, and a day's few transitions are inside the free tier.
 
 The walkthrough below predates the change to `terminate` and reads `stopped` where a machine now
 reads `terminated` (and is gone, so each step makes a new one from the image).
@@ -878,7 +937,9 @@ None of them runs in the repository's test workflow; run them by hand after a ch
   `AmazonSSMManagedInstanceCore`, and one inline policy, which allows exactly three things (read
   the GRID driver bucket, read DCV's licence bucket, write the password parameter) and denies
   every parameter read; the backstop's has no managed policy and one inline policy, which may only
-  stop this machine; the schedule's target is this machine. The sets are enforced in AWS as well:
+  start the sweep; the sweep finds machines by the `purpose` tag and may end only those; a named
+  owner's template runs the same start-up, ends on shutdown and tags nothing that counts as the
+  state's machine. The sets are enforced in AWS as well:
   a managed or inline policy added to either role any other way is removed at the next apply. What
   no test here can see is another policy resource added to this module's own files;
 - the start-up: the user data starts the SSM Agent before the script, runs it at every boot as

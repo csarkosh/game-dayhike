@@ -117,6 +117,9 @@ resource "aws_instance" "test_rig" {
 
   tags = {
     Name = local.name
+    # Whose machine it is: every machine of this state is the unnamed
+    # sessions'; a named owner's are outside the state (owners.tf).
+    owner = "shared"
     # The first machine; its copies (below) count from 1.
     rig = "0"
     # Read by the start-up script at every boot: how long after each boot the
@@ -265,6 +268,7 @@ resource "aws_instance" "extra" {
 
   tags = {
     Name            = local.name
+    owner           = "shared"
     rig             = tostring(count.index + 1)
     max-run-minutes = tostring(local.max_run_minutes)
     build           = local.extra_build_keys[count.index]

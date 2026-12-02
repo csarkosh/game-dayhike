@@ -110,6 +110,10 @@ mock_provider "aws" {
   mock_resource "aws_iam_role" {
     defaults = { arn = "arn:aws:iam::111122223333:role/mock" }
   }
+
+  mock_resource "aws_sfn_state_machine" {
+    defaults = { arn = "arn:aws:states:us-east-1:111122223333:stateMachine:mock" }
+  }
 }
 
 run "defaults" {
@@ -385,6 +389,11 @@ run "three_rigs" {
   }
 
   assert {
+    condition     = alltrue([for m in aws_instance.extra : m.tags["owner"] == "shared"])
+    error_message = "Every copy is tagged as the unnamed sessions'."
+  }
+
+  assert {
     condition = alltrue([
       for i, m in aws_instance.extra :
       m.instance_type == aws_instance.test_rig.instance_type &&
@@ -506,8 +515,101 @@ run "no_backstop" {
   }
 
   assert {
-    condition     = length(aws_scheduler_schedule.backstop) == 0 && length(aws_iam_role.backstop) == 0
-    error_message = "A null schedule removes the backstop and its role."
+    condition     = length(aws_scheduler_schedule.backstop) == 0 && length(aws_iam_role.backstop) == 0 && length(aws_sfn_state_machine.sweep) == 0 && length(aws_iam_role.sweep) == 0
+    error_message = "A null schedule removes the backstop, the sweep and their roles."
+  }
+}
+
+run "sweep" {
+  command = plan
+
+  module {
+    source = "../modules/aws-test-rig-windows"
+  }
+
+  assert {
+    condition     = jsondecode(local.sweep_definition).States.Find.Parameters.Filters[0] == { Name = "tag:purpose", Values = ["test-rig"] }
+    error_message = "The sweep finds every machine tagged purpose = test-rig, whoever launched it."
+  }
+
+  assert {
+    condition     = jsondecode(local.sweep_definition).States.Find.Parameters.Filters[1].Values == ["pending", "running", "stopping", "stopped"]
+    error_message = "The sweep ends a machine in any state that exists."
+  }
+
+  assert {
+    condition     = jsondecode(local.sweep_definition).States.End.Resource == "arn:aws:states:::aws-sdk:ec2:terminateInstances" && jsondecode(local.sweep_definition).States.Any.Default == "None"
+    error_message = "The sweep ends what it found, and does nothing when it found nothing."
+  }
+
+  assert {
+    condition = jsondecode(local.sweep_policy).Statement[1] == {
+      Effect    = "Allow", Action = "ec2:TerminateInstances", Resource = "arn:aws:ec2:us-east-1:111122223333:instance/*",
+      Condition = { StringEquals = { "aws:ResourceTag/purpose" = "test-rig" } }
+    }
+    error_message = "The sweep may end only machines tagged purpose = test-rig."
+  }
+
+  assert {
+    condition     = length(jsondecode(local.sweep_policy).Statement) == 2 && jsondecode(local.sweep_policy).Statement[0].Action == "ec2:DescribeInstances"
+    error_message = "The sweep may list and end machines, and nothing else."
+  }
+
+  assert {
+    condition     = jsondecode(aws_iam_role.sweep[0].assume_role_policy).Statement[0].Principal == { Service = "states.amazonaws.com" }
+    error_message = "Only Step Functions of this account takes the sweep's role."
+  }
+
+  assert {
+    condition     = aws_instance.test_rig.tags["owner"] == "shared"
+    error_message = "A machine of this state is tagged as the unnamed sessions'."
+  }
+
+  assert {
+    condition     = length(aws_launch_template.owned) == 0
+    error_message = "Without an image (and so without the idle watchdog) there is no template for named owners."
+  }
+}
+
+run "owned_template" {
+  command = plan
+
+  module {
+    source = "../modules/aws-test-rig-windows"
+  }
+
+  variables {
+    image_id = "ami-0123456789abcdef1"
+  }
+
+  assert {
+    condition     = aws_launch_template.owned[0].name == "test-rig-owned" && aws_launch_template.owned[0].image_id == "ami-0123456789abcdef1"
+    error_message = "Named owners' machines start from the named image."
+  }
+
+  assert {
+    condition     = aws_launch_template.owned[0].instance_initiated_shutdown_behavior == "terminate"
+    error_message = "A named owner's machine ends, disk and all, when its Windows shuts down."
+  }
+
+  assert {
+    condition     = aws_launch_template.owned[0].metadata_options[0].instance_metadata_tags == "enabled" && aws_launch_template.owned[0].metadata_options[0].http_tokens == "required" && aws_launch_template.owned[0].tags["max-run-minutes"] == "240"
+    error_message = "The run cap reaches a named owner's machine as it reaches the first."
+  }
+
+  assert {
+    condition     = aws_launch_template.owned[0].block_device_mappings[0].ebs[0].delete_on_termination == "true" && aws_launch_template.owned[0].block_device_mappings[0].ebs[0].encrypted == "true"
+    error_message = "The disk is encrypted and goes with the machine."
+  }
+
+  assert {
+    condition     = strcontains(local.owned_setup_script, "/test-rig/desktop-password-owned") && base64decode(aws_launch_template.owned[0].user_data) == local.owned_user_data && local.owned_user_data != local.user_data
+    error_message = "The owned machines run the same start-up, with a password parameter of their own."
+  }
+
+  assert {
+    condition     = !contains([for t in aws_launch_template.owned[0].tag_specifications : lookup(t.tags, "Name", "")], "test-rig") && !contains([for t in aws_launch_template.owned[0].tag_specifications : t.resource_type], "instance")
+    error_message = "Nothing the template tags may count as a machine of this state."
   }
 }
 
@@ -695,17 +797,18 @@ run "stopped" {
     error_message = "The machine has only its own security group."
   }
 
-  # The backstop may stop this one machine and is pointed at it.
+  # The schedule starts the sweep, which finds the machines by their tag
+  # rather than naming them.
   assert {
-    condition     = jsondecode(aws_scheduler_schedule.backstop[0].target[0].input).InstanceIds == [aws_instance.test_rig.id]
-    error_message = "The daily backstop's target is this machine."
+    condition     = aws_scheduler_schedule.backstop[0].target[0].arn == aws_sfn_state_machine.sweep[0].arn && aws_scheduler_schedule.backstop[0].target[0].input == "{}"
+    error_message = "The daily backstop's target is the sweep."
   }
 
   assert {
     condition = jsondecode(aws_iam_role_policy.backstop[0].policy).Statement == [
-      { Effect = "Allow", Action = "ec2:TerminateInstances", Resource = aws_instance.test_rig.arn },
+      { Effect = "Allow", Action = "states:StartExecution", Resource = aws_sfn_state_machine.sweep[0].arn },
     ]
-    error_message = "The backstop's role may end this machine and do nothing else."
+    error_message = "The backstop's role may start the sweep and do nothing else."
   }
 }
 
