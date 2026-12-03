@@ -603,8 +603,8 @@ run "owned_template" {
   }
 
   assert {
-    condition     = strcontains(local.owned_setup_script, "/test-rig/desktop-password-owned") && base64decode(aws_launch_template.owned[0].user_data) == local.owned_user_data && local.owned_user_data != local.user_data
-    error_message = "The owned machines run the same start-up, with a password parameter of their own."
+    condition     = strcontains(local.owned_setup_script, "$PasswordParameter = '/test-rig/desktop-password-owned-' + $(try {") && strcontains(local.owned_setup_script, "meta-data/tags/instance/$_") && strcontains(local.owned_setup_script, "('owner', 'rig' |") && !strcontains(local.owned_setup_script, "$PasswordParameter = '/test-rig/desktop-password'") && base64decode(aws_launch_template.owned[0].user_data) == local.owned_user_data && local.owned_user_data != local.user_data
+    error_message = "The owned machines run the same start-up, each writing a password parameter named for its owner and rig."
   }
 
   assert {
