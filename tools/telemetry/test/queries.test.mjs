@@ -48,14 +48,25 @@ const SHOOT = `IFNULL(JSON_VALUE(json_payload.sid), '') NOT IN (
         AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 90 DAY)
     )`;
 
+/** The sessions of Port Ashford, which reports to the same service, as every exclusion asks for them. */
+const ANOTHER_GAME = `IFNULL(JSON_VALUE(json_payload.sid), '') NOT IN (
+      SELECT DISTINCT JSON_VALUE(json_payload.sid)
+      FROM \`fps-csarko.global.dayhike-telemetry._AllLogs\`
+      WHERE STARTS_WITH(JSON_VALUE(json_payload.path), '/portashford')
+        AND JSON_VALUE(json_payload.sid) IS NOT NULL
+        AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 90 DAY)
+    )`;
+
 /** Whether the CTE `body` reads `row`, among `all` the table's rows. */
 function reads(body, row, all) {
   const where = body.slice(body.indexOf('  WHERE ') + '  WHERE '.length);
   const shot = new Set(all.filter((r) => r.n === 'cmd' && r.sid != null).map((r) => r.sid));
+  const ported = new Set(all.filter((r) => String(r.path ?? '').startsWith('/portashford') && r.sid != null).map((r) => r.sid));
   const of = (field) => (row[field] == null ? null : String(row[field]));
-  return where.replace(SHOOT, 'NOT IN SHOOT').split('\n    AND ').every((condition) => {
+  return where.replace(SHOOT, 'NOT IN SHOOT').replace(ANOTHER_GAME, 'NOT IN ANOTHER GAME').split('\n    AND ').every((condition) => {
     let m;
     if (condition === 'NOT IN SHOOT') return !shot.has(of('sid') ?? '');
+    if (condition === 'NOT IN ANOTHER GAME') return !ported.has(of('sid') ?? '');
     if ((m = /^IFNULL\(JSON_VALUE\(json_payload\.(\w+)\), ''\) != '([^'%]*)'$/.exec(condition))) return (of(m[1]) ?? '') !== m[2];
     if ((m = /^IFNULL\(JSON_VALUE\(json_payload\.(\w+)\), ''\) NOT LIKE '%([^'%]*)%'$/.exec(condition))) return !(of(m[1]) ?? '').includes(m[2]);
     if ((m = /^IFNULL\(JSON_VALUE\(json_payload\.(\w+)\), ''\) LIKE '%([^'%]*)%'$/.exec(condition))) return (of(m[1]) ?? '').includes(m[2]);
@@ -73,7 +84,7 @@ describe('the rows the funnel and the errors list read', () => {
   const HEADLESS = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/141.0.0.0 Safari/537.36';
   const SWIFTSHADER = 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)';
   const NVIDIA = 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)';
-  const row = (sid, n, more = {}) => ({ svc: 'telemetry', build: '9557492d', sid, n, ua: CHROME, gpu: NVIDIA, ...more });
+  const row = (sid, n, more = {}) => ({ svc: 'telemetry', build: '9557492d', sid, n, ua: CHROME, gpu: NVIDIA, path: '/dayhike/', ...more });
   /** One session each: what a page sends of itself, then the load check's row where it turned the visitor away. */
   const table = [
     // A person with hardware acceleration off: the browser draws on SwiftShader, and says so on every row.
@@ -97,14 +108,20 @@ describe('the rows the funnel and the errors list read', () => {
     row('verification-room', 'turned_away', { gpu: SWIFTSHADER, verify: true }),
     row('shoot', 'cmd', { gpu: SWIFTSHADER }),
     row('shoot', 'turned_away', { gpu: SWIFTSHADER }),
+    // A session of Port Ashford's, on the same service: its page's rows, and the server's
+    // `geo` row, which can come without the page's `path`.
+    row('port', 'page', { path: '/portashford/' }),
+    row('port', 'geo', { path: undefined }),
+    row('port', 'turned_away', { gpu: SWIFTSHADER, path: '/portashford/', reason: 'software' }),
+    row('port-own-play', 'error', { path: '/portashford/', tester: 'true', owner: 'true' }),
   ];
   const read = (body) => table.filter((r) => reads(body, r, table)).map((r) => `${r.sid} ${r.n}`);
 
   it('finds both exclusions where the two queries keep them, and this reader knows every condition of each', () => {
     expect(real).not.toBeNull();
     expect(away).not.toBeNull();
-    expect(real.split('\n    AND ').length).toBe(7);
-    expect(away.split('\n    AND ').length).toBe(8);
+    expect(real.split('\n    AND ').length).toBe(8);
+    expect(away.split('\n    AND ').length).toBe(9);
     expect(() => reads('  WHERE JSON_VALUE(json_payload.n) IN (\'a\')', table[0], table)).toThrow('a condition this reader does not know');
   });
 
@@ -130,7 +147,7 @@ describe('the rows the funnel and the errors list read', () => {
     expect(read(real)).toEqual(['old-browser page', 'old-browser turned_away', 'player page', 'player play']);
     for (const r of table) expect(reads(real, r, table) && reads(away, r, table), `${r.sid} ${r.n}`).toBe(false);
     // The testers, the verification and the stills shoot stay out, on SwiftShader or not.
-    for (const sid of ['tester', 'verification', 'verification-room', 'shoot']) {
+    for (const sid of ['tester', 'verification', 'verification-room', 'shoot', 'port', 'port-own-play']) {
       expect([...read(real), ...read(away)].filter((r) => r.startsWith(sid)), sid).toEqual([]);
     }
     // Only a `turned_away` row comes back: a hike's rows from a SwiftShader browser are an automated browser's.
@@ -147,6 +164,18 @@ describe('the rows the funnel and the errors list read', () => {
     }
     expect(real).toContain("IFNULL(JSON_VALUE(json_payload.gpu), '') NOT LIKE '%SwiftShader%'");
     expect(readme).toContain('`software_away`');
+  });
+
+  it("leaves out every row of Port Ashford's sessions, the ones without a path too, in every query that reads the page's rows", () => {
+    expect(real).toContain(ANOTHER_GAME);
+    expect(away).toContain(ANOTHER_GAME);
+    expect([...read(real), ...read(away)].filter((r) => r.startsWith('port'))).toEqual([]);
+    expect(cte(sql['errors.sql'], 'owner')).toContain(ANOTHER_GAME);
+    for (const name of queries) {
+      const text = sql[name];
+      // Every query over a range reads the pages' rows only through CTEs that leave Port Ashford out.
+      if (text.includes('WITH real AS')) expect(text.split(ANOTHER_GAME).length - 1, name).toBe(text.split("WHERE JSON_VALUE(json_payload.n) = 'cmd'").length - 1 + (name === 'errors.sql' ? 1 : 0));
+    }
   });
 
   it('has the funnel count such a session as landed and turned away, and the errors list it among the players', () => {

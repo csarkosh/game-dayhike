@@ -24,7 +24,10 @@
 -- session of the README's stills shoot (one with a `cmd` row, looked for over
 -- the last ninety days), not a headless or automated browser (a `SwiftShader`
 -- GPU, a `HeadlessChrome` user agent, or `wd`, the page's navigator.webdriver:
--- headless Chrome on a real GPU names NVIDIA or Apple, not SwiftShader).
+-- headless Chrome on a real GPU names NVIDIA or Apple, not SwiftShader), and
+-- not a session of Port Ashford's, which reports to the same service (one
+-- with a row whose `path` starts `/portashford`; its own queries are in
+-- `portashford/`).
 WITH real AS (
   SELECT timestamp, json_payload
   FROM `fps-csarko.global.dayhike-telemetry._AllLogs`
@@ -38,6 +41,13 @@ WITH real AS (
       SELECT DISTINCT JSON_VALUE(json_payload.sid)
       FROM `fps-csarko.global.dayhike-telemetry._AllLogs`
       WHERE JSON_VALUE(json_payload.n) = 'cmd'
+        AND JSON_VALUE(json_payload.sid) IS NOT NULL
+        AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 90 DAY)
+    )
+    AND IFNULL(JSON_VALUE(json_payload.sid), '') NOT IN (
+      SELECT DISTINCT JSON_VALUE(json_payload.sid)
+      FROM `fps-csarko.global.dayhike-telemetry._AllLogs`
+      WHERE STARTS_WITH(JSON_VALUE(json_payload.path), '/portashford')
         AND JSON_VALUE(json_payload.sid) IS NOT NULL
         AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 90 DAY)
     )
@@ -66,14 +76,29 @@ software_away AS (
         AND JSON_VALUE(json_payload.sid) IS NOT NULL
         AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 90 DAY)
     )
+    AND IFNULL(JSON_VALUE(json_payload.sid), '') NOT IN (
+      SELECT DISTINCT JSON_VALUE(json_payload.sid)
+      FROM `fps-csarko.global.dayhike-telemetry._AllLogs`
+      WHERE STARTS_WITH(JSON_VALUE(json_payload.path), '/portashford')
+        AND JSON_VALUE(json_payload.sid) IS NOT NULL
+        AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 90 DAY)
+    )
 ),
--- The owner's own sessions: every row the server marked `owner`, less the deploy's verification.
+-- The owner's own sessions: every row the server marked `owner`, less the deploy's verification
+-- and Port Ashford's sessions, as `real` leaves them out.
 owner AS (
   SELECT timestamp, json_payload
   FROM `fps-csarko.global.dayhike-telemetry._AllLogs`
   WHERE IFNULL(JSON_VALUE(json_payload.owner), '') = 'true'
     AND IFNULL(JSON_VALUE(json_payload.build), '') != 'verify'
     AND IFNULL(JSON_VALUE(json_payload.verify), '') != 'true'
+    AND IFNULL(JSON_VALUE(json_payload.sid), '') NOT IN (
+      SELECT DISTINCT JSON_VALUE(json_payload.sid)
+      FROM `fps-csarko.global.dayhike-telemetry._AllLogs`
+      WHERE STARTS_WITH(JSON_VALUE(json_payload.path), '/portashford')
+        AND JSON_VALUE(json_payload.sid) IS NOT NULL
+        AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 90 DAY)
+    )
 ),
 play AS (
   SELECT timestamp, json_payload, 'players' AS whose FROM real

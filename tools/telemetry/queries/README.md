@@ -19,7 +19,11 @@ verification (`build = 'verify'` on a page's rows, `verify` (on signaling rows w
 verification opened), the owner's test browsers (`tester`), every session of the README's
 stills shoot (a session with a `cmd` row, looked for over the last ninety days), and headless
 or automated browsers: a `gpu` naming SwiftShader, a `ua` naming HeadlessChrome, or `wd` true
-(the page's `navigator.webdriver`). Headless Chrome on a machine with a real GPU names that GPU
+(the page's `navigator.webdriver`). It also drops every session of Port Ashford's, which reports to
+the same service and lands in the same table: a session with a row whose `path` starts `/portashford`,
+looked for over the last ninety days. It goes by the session, not the row, because the server's `geo` row
+can come without the page's `path` *(2026-12-09)*. Port Ashford's own queries, which keep only those
+sessions, are in `portashford/`. Headless Chrome on a machine with a real GPU names that GPU
 (an NVIDIA L4, an Apple M4), not SwiftShader: eleven such sessions around the 2026-10-19
 deploys counted as visitors until the last two checks *(2026-10-22)*. The owner's own play is marked `tester` (and `owner`) at the server by address
 (`TELEMETRY_IGNORE_IPS`, the same home addresses as csarko.sh's collector), and so are pages
