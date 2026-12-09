@@ -74,6 +74,20 @@ export async function checkQueries(queries, projectId, dataset, dryRun) {
 export const QUERIES_DIR = new URL('../queries/', import.meta.url).pathname;
 
 /**
+ * The other games' query folders under it, by the slug `server/game.json`'s `games` names them by:
+ * each game's admin routes run its own folder's files.
+ */
+export const GAME_QUERY_DIRS = { portashford: new URL('../queries/portashford/', import.meta.url).pathname };
+
+/** Every saved query the check runs: the folder's own, then each game's, named `<slug>/<name>`. */
+export function allSavedQueries() {
+  return [
+    ...savedQueries(QUERIES_DIR),
+    ...Object.entries(GAME_QUERY_DIRS).flatMap(([slug, dir]) => savedQueries(dir).map((q) => ({ ...q, name: `${slug}/${q.name}` }))),
+  ];
+}
+
+/**
  * A dry run on BigQuery: the job is planned under the deployer's credentials
  * and never executed, so it is free and answers only "would this run".
  */

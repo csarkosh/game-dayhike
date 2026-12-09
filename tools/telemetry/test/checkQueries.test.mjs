@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { CHECK_ZONE, checkQueries, forBigQuery, QUERIES_DIR, savedQueries } from '../lib/checkQueries.mjs';
+import { allSavedQueries, CHECK_ZONE, checkQueries, forBigQuery, QUERIES_DIR, savedQueries } from '../lib/checkQueries.mjs';
 
 describe('checkQueries', () => {
   it('rewrites each saved query as the server does, and reports the ones the engine refuses', async () => {
@@ -27,8 +27,22 @@ describe('checkQueries', () => {
     expect(seen.filter((q) => q.params.days !== undefined).every((q) => q.params.tz === CHECK_ZONE)).toBe(true);
   });
 
+  it("checks Port Ashford's folder too, each file as the server rewrites it", async () => {
+    const queries = allSavedQueries();
+    const theirs = queries.filter((q) => q.name.startsWith('portashford/')).map((q) => q.name);
+    expect(theirs).toEqual(['portashford/errors', 'portashford/funnel', 'portashford/kpis', 'portashford/machines', 'portashford/now', 'portashford/places', 'portashford/players', 'portashford/session', 'portashford/transition', 'portashford/visitor']);
+    expect(queries.length).toBe(savedQueries(QUERIES_DIR).length + theirs.length);
+    const problems = await checkQueries(queries.filter((q) => q.name.startsWith('portashford/')), 'p', 'd', async (sql) => {
+      expect(sql).not.toContain('global.dayhike-telemetry');
+      expect(sql).not.toContain('-- range');
+      expect(sql).not.toContain('America/New_York');
+      if (sql.includes("'SID'") || sql.includes("'VID'")) throw new Error('a lookup id left in');
+    });
+    expect(problems).toEqual([]);
+  });
+
   it('names no reserved word as a table alias in any saved query', () => {
-    for (const { name, sql } of savedQueries(QUERIES_DIR)) {
+    for (const { name, sql } of allSavedQueries()) {
       expect(sql, `${name}.sql names a CTE "rows"`).not.toMatch(/\bWITH rows AS\b|\bFROM rows\b|,\s*rows AS \(/);
     }
   });

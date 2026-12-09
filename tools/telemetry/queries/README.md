@@ -111,6 +111,31 @@ build on (older rows keep the time the batch arrived).
 | `match.sql` | Every row of every session that was in one match, in order, the sessions side by side. Replace `GAME`. |
 | `gpu.sql` | One session's GPU failures, in order: each GPU error with the window that judged the picture after it, each lost device with what the device said, what was happening and what it held, how its rebuild came out, and the end where the losses ended the hike. Replace `SID`. Pasted, not on the page: the session's trail there names the same rows. |
 
+## Port Ashford's queries (`portashford/`)
+
+Port Ashford's page reports to this service too, so its rows are in this table. Its admin page
+(`/portashford/admin/...` on the same service, from the `games.portashford` entry in
+`server/game.json`) runs the files in `portashford/`, which keep only its sessions (a session
+with a row whose `path` starts `/portashford`), as the files here leave them out. Their `real`
+is this folder's but for that last condition, and the same text in every file there. Port
+Ashford has no matches, outcomes or climbs: its funnel is its opening. `yours` (in `funnel.sql`,
+`transition.sql` and `errors.sql` there, the same text in each) reads your own sessions, which
+the server marks by your home address, apart from the players' lines (`who` or `whose`
+`you`). Every route there runs the viewer's zone and range as these do.
+
+| Query | What it answers |
+|---|---|
+| `funnel.sql` | Landed (`page`), pressed Play (`play`), the loading screen went (`cold_loaded`), the title card (`title_card`), the drive in (`drive_in`), nested; beside them turned away, Play that was Resume (`resumed`, which never plays the opening) and `drive_failed`; one line a build and `all`, and one line `you`. |
+| `kpis.sql` | Day Hike's `kpis.sql` columns, for the index card and the Visitors card; `matches` counts the sessions that cut to the drive in. |
+| `players.sql` | One line a player: sessions, days, returning, how far through the opening they got, the machine and tier they were last seen on, and their place (`geo`). |
+| `machines.sql` | Day Hike's `machines.sql` per chip and tier, plus the median black between the title card and the drive (`black_ms`, from `drive_in`) and how many drives it is of. |
+| `errors.sql` | Day Hike's `errors.sql`, with `drive_failed` an error whose `why` is its `kind`. |
+| `transition.sql` | The black between the title card and the drive in, by device and tier, with each stage's median and 90th percentile, over the drives whose page was not hidden (`hidMs`), with the hidden ones counted beside; and of the sessions that saw the card, how many cut, failed, were hidden or were lost. Lines for the players and for `you`. |
+| `places.sql` | Day Hike's `places.sql` on `/portashford/` paths. |
+| `now.sql` | The sessions heard from in the last two minutes (`GET /portashford/admin/live`). |
+| `session.sql` | One of its sessions' rows, in order. Replace `SID`. |
+| `visitor.sql` | One browser's rows in its Port Ashford sessions only (the browser's id is the same in both games). Replace `VID`. |
+
 ## A GPU failure, read back
 
 A hike's renderer tells the page of every error its GPU device reports and of a device lost under
