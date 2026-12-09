@@ -1,7 +1,8 @@
 -- The black between Port Ashford's title card and its drive in, over the last
 -- thirty days: one line for each kind of machine (`device`: `phone` where the
 -- page's main input is touch, `desktop` otherwise; `low`: the session ran on
--- the low tier), and one line `all`.
+-- the low tier), a line for each device with every tier together (`low` is
+-- `all`), and one line `all`.
 -- Port Ashford's rows go to Day Hike's telemetry service, so they are in Day
 -- Hike's table: they are read here by the session's `path` (`/portashford/...`).
 -- `who` is `players` or `you`: your own sessions (`yours`, below), which
@@ -169,7 +170,7 @@ outcomes AS (
     COUNTIF(NOT cut AND NOT failed AND NOT hidden) AS lost,
     MAX(last_at) AS last_seen
   FROM per_session,
-    UNNEST([STRUCT(device AS device, CAST(low AS STRING) AS low), STRUCT('all' AS device, 'all' AS low)]) AS grp
+    UNNEST([STRUCT(device AS device, CAST(low AS STRING) AS low), STRUCT(device AS device, 'all' AS low), STRUCT('all' AS device, 'all' AS low)]) AS grp
   GROUP BY who, grp.device, grp.low
 ),
 stages AS (
@@ -215,7 +216,7 @@ stages AS (
     COUNTIF(kept = 'built') AS kept_built,
     COUNTIF(kept = 'miss') AS kept_miss
   FROM drives,
-    UNNEST([STRUCT(device AS device, CAST(low_tier AS STRING) AS low), STRUCT('all' AS device, 'all' AS low)]) AS grp
+    UNNEST([STRUCT(device AS device, CAST(low_tier AS STRING) AS low), STRUCT(device AS device, 'all' AS low), STRUCT('all' AS device, 'all' AS low)]) AS grp
   GROUP BY who, grp.device, grp.low
 )
 SELECT o.who, o.device, o.low, o.carded, o.cut, o.failed, o.hidden, o.lost, s.* EXCEPT (who, device, low), o.last_seen

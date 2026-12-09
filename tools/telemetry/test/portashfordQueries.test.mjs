@@ -85,6 +85,9 @@ describe("Port Ashford's telemetry queries", () => {
     for (const field of ['black', 'hidMs', 'cutMs', 'bound', 'kept']) expect(sql['transition.sql']).toContain(`json_payload.${field})`);
     expect(sql['transition.sql']).toContain('APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, black_ms, NULL), 100 IGNORE NULLS)');
     expect(sql['transition.sql']).toContain('COUNTIF(IFNULL(hid_ms, 0) > 0) AS hidden_drives');
+    const groups = sql['transition.sql'].match(/UNNEST\(\[STRUCT\([^\n]*\]\) AS grp/g);
+    expect(groups).toHaveLength(2);
+    for (const g of groups) expect(g).toContain("STRUCT(device AS device, 'all' AS low), STRUCT('all' AS device, 'all' AS low)");
     expect(sql['machines.sql']).toContain('json_payload.black)');
   });
 
