@@ -12,5 +12,11 @@
     "https://admin.csarko.sh",
     "http://localhost:8788"
   ],
-  "queries": "../tools/telemetry/queries"
+  "queries": "../tools/telemetry/queries",
+  "games": {
+    "portashford": {
+      "queries": "../tools/telemetry/queries/portashford",
+      "names": ["funnel", "kpis", "players", "machines", "errors", "transition", "places"]
+    }
+  }
 }

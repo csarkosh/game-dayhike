@@ -39,7 +39,30 @@ describe("Day Hike's server settings (server/game.json)", () => {
         'http://localhost:8788',
       ],
       queries: '../tools/telemetry/queries',
+      games: {
+        portashford: {
+          queries: '../tools/telemetry/queries/portashford',
+          names: ['funnel', 'kpis', 'players', 'machines', 'errors', 'transition', 'places'],
+        },
+      },
     });
+  });
+
+  it("names Port Ashford's queries folder, holding a file for each name its routes allow, which the image carries", () => {
+    const { games } = JSON.parse(SETTINGS_TEXT);
+    for (const [slug, game] of Object.entries(games)) {
+      expect(slug).toMatch(/^[a-z]{2,24}$/);
+      expect(['admin', 't']).not.toContain(slug);
+      const folder = resolve(dirname(SETTINGS_PATH), game.queries);
+      expect(existsSync(folder), folder).toBe(true);
+      const files = readdirSync(folder).filter((name) => name.endsWith('.sql')).map((name) => name.slice(0, -4));
+      for (const name of game.names) expect(files, `${slug}/${name}.sql`).toContain(name);
+      // The live mark and the drawers' lookups, which a slugged route allows where the file is there.
+      for (const name of ['now', 'session', 'visitor']) expect(files, `${slug}/${name}.sql`).toContain(name);
+      // The image copies the whole queries folder, this one inside it.
+      expect(game.queries.startsWith('../tools/telemetry/queries/')).toBe(true);
+    }
+    expect(DOCKERFILE).toContain('COPY tools/telemetry/queries ./tools/telemetry/queries');
   });
 
   it("is accepted by the installed server's own parser", () => {
