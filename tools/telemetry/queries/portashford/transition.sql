@@ -24,6 +24,24 @@
 -- the wait's bound (the road and the car were enough), and `kept_hit`,
 -- `kept_built` and `kept_miss` how the drive in's town found the one the cold
 -- open kept.
+-- What the black waited for, from the same row, over the same drives (the
+-- page never hidden): `black_town_s_*`, the black spent waiting for the town
+-- (`blackTown`); `black_engine_s_*`, after the town until the engine's ready
+-- (`blackEngine`); `black_settle_s_*`, of that the part after the engine's
+-- scenery mark (`blackSettle`); `black_rest_s_*`, what neither explains (the
+-- cut itself, other stages; `blackRest`); `black_block_s_*`, the main-thread
+-- blocks of 50 ms or more during the black (`blackBlockMs`). From the engine's
+-- own account of the session: `compiles_*`, the pipelines it made
+-- (`compiles`); `compile_s_*`, their summed wait (`compileMs`);
+-- `wait_pipelines_*`, the frames settling was kept waiting on a pipeline
+-- (`waitPipelines`). Each is a median and a 90th percentile, in seconds but
+-- for the two counts. `device_kept_share` is the share of the rows that say it
+-- (`deviceKept`) whose session started on the device the one before kept.
+-- `last` and `compile_last` are the most common `last` (the stage that stood
+-- last before the cut) and `compileLast` (the pipeline that resolved last
+-- before the engine's ready). A row from before a field existed has it null,
+-- which every figure here leaves out, so the older rows neither break nor
+-- skew a line; a line none of the rows say reads null.
 -- Of the sessions that had a `title_card`: `carded`; `cut`, those with a
 -- `drive_in` after it; `failed`, a `drive_failed`; `hidden`, neither, and the
 -- page was put in the background after the card (a `visibility` of `hidden`);
@@ -126,6 +144,17 @@ events AS (
     JSON_VALUE(json_payload.kept) AS kept,
     CAST(JSON_VALUE(json_payload.hidMs) AS INT64) AS hid_ms,
     CAST(JSON_VALUE(json_payload.cutMs) AS INT64) AS cut_ms,
+    SAFE_CAST(JSON_VALUE(json_payload.blackTown) AS INT64) AS black_town_ms,
+    SAFE_CAST(JSON_VALUE(json_payload.blackEngine) AS INT64) AS black_engine_ms,
+    SAFE_CAST(JSON_VALUE(json_payload.blackSettle) AS INT64) AS black_settle_ms,
+    SAFE_CAST(JSON_VALUE(json_payload.blackRest) AS INT64) AS black_rest_ms,
+    SAFE_CAST(JSON_VALUE(json_payload.blackBlockMs) AS INT64) AS black_block_ms,
+    SAFE_CAST(JSON_VALUE(json_payload.compiles) AS INT64) AS compiles,
+    SAFE_CAST(JSON_VALUE(json_payload.compileMs) AS INT64) AS compile_ms,
+    SAFE_CAST(JSON_VALUE(json_payload.waitPipelines) AS INT64) AS wait_pipelines,
+    SAFE_CAST(JSON_VALUE(json_payload.deviceKept) AS BOOL) AS device_kept,
+    JSON_VALUE(json_payload.last) AS last,
+    JSON_VALUE(json_payload.compileLast) AS compile_last,
     timestamp
   FROM play
   WHERE JSON_VALUE(json_payload.svc) = 'telemetry'
@@ -211,6 +240,23 @@ stages AS (
     ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, images_ahead_in_ms, NULL), 100 IGNORE NULLS)[OFFSET(90)] / 1000, 1) AS images_ahead_in_s_p90,
     ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, images_kept_ms, NULL), 100 IGNORE NULLS)[OFFSET(50)] / 1000, 1) AS images_kept_s_median,
     ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, images_kept_ms, NULL), 100 IGNORE NULLS)[OFFSET(90)] / 1000, 1) AS images_kept_s_p90,
+    ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, black_town_ms, NULL), 100 IGNORE NULLS)[OFFSET(50)] / 1000, 2) AS black_town_s_median,
+    ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, black_town_ms, NULL), 100 IGNORE NULLS)[OFFSET(90)] / 1000, 2) AS black_town_s_p90,
+    ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, black_engine_ms, NULL), 100 IGNORE NULLS)[OFFSET(50)] / 1000, 2) AS black_engine_s_median,
+    ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, black_engine_ms, NULL), 100 IGNORE NULLS)[OFFSET(90)] / 1000, 2) AS black_engine_s_p90,
+    ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, black_settle_ms, NULL), 100 IGNORE NULLS)[OFFSET(50)] / 1000, 2) AS black_settle_s_median,
+    ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, black_settle_ms, NULL), 100 IGNORE NULLS)[OFFSET(90)] / 1000, 2) AS black_settle_s_p90,
+    ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, black_rest_ms, NULL), 100 IGNORE NULLS)[OFFSET(50)] / 1000, 2) AS black_rest_s_median,
+    ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, black_rest_ms, NULL), 100 IGNORE NULLS)[OFFSET(90)] / 1000, 2) AS black_rest_s_p90,
+    ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, black_block_ms, NULL), 100 IGNORE NULLS)[OFFSET(50)] / 1000, 2) AS black_block_s_median,
+    ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, black_block_ms, NULL), 100 IGNORE NULLS)[OFFSET(90)] / 1000, 2) AS black_block_s_p90,
+    ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, compile_ms, NULL), 100 IGNORE NULLS)[OFFSET(50)] / 1000, 2) AS compile_s_median,
+    ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, compile_ms, NULL), 100 IGNORE NULLS)[OFFSET(90)] / 1000, 2) AS compile_s_p90,
+    ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, compiles, NULL), 100 IGNORE NULLS)[OFFSET(50)], 0) AS compiles_median,
+    ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, compiles, NULL), 100 IGNORE NULLS)[OFFSET(90)], 0) AS compiles_p90,
+    ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, wait_pipelines, NULL), 100 IGNORE NULLS)[OFFSET(50)], 0) AS wait_pipelines_median,
+    ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, wait_pipelines, NULL), 100 IGNORE NULLS)[OFFSET(90)], 0) AS wait_pipelines_p90,
+    ROUND(SAFE_DIVIDE(COUNTIF(device_kept), COUNTIF(device_kept IS NOT NULL)), 2) AS device_kept_share,
     COUNTIF(bound) AS bound,
     COUNTIF(kept = 'hit') AS kept_hit,
     COUNTIF(kept = 'built') AS kept_built,
@@ -218,8 +264,38 @@ stages AS (
   FROM drives,
     UNNEST([STRUCT(device AS device, CAST(low_tier AS STRING) AS low), STRUCT(device AS device, 'all' AS low), STRUCT('all' AS device, 'all' AS low)]) AS grp
   GROUP BY who, grp.device, grp.low
+),
+-- The most common `last` and `compileLast` of each line, of the rows that say
+-- one (the first alphabetically where two are as common).
+common AS (
+  SELECT
+    who,
+    device,
+    low,
+    MAX(IF(kind = 'last', val, NULL)) AS last,
+    MAX(IF(kind = 'compile_last', val, NULL)) AS compile_last
+  FROM (
+    SELECT
+      who,
+      device,
+      low,
+      kind,
+      val,
+      ROW_NUMBER() OVER (PARTITION BY who, device, low, kind ORDER BY n DESC, val) AS rk
+    FROM (
+      SELECT who, grp.device, grp.low, v.kind, v.val, COUNT(*) AS n
+      FROM drives,
+        UNNEST([STRUCT(device AS device, CAST(low_tier AS STRING) AS low), STRUCT(device AS device, 'all' AS low), STRUCT('all' AS device, 'all' AS low)]) AS grp,
+        UNNEST([STRUCT('last' AS kind, last AS val), STRUCT('compile_last' AS kind, compile_last AS val)]) AS v
+      WHERE v.val IS NOT NULL
+      GROUP BY who, grp.device, grp.low, v.kind, v.val
+    )
+  )
+  WHERE rk = 1
+  GROUP BY who, device, low
 )
-SELECT o.who, o.device, o.low, o.carded, o.cut, o.failed, o.hidden, o.lost, s.* EXCEPT (who, device, low), o.last_seen
+SELECT o.who, o.device, o.low, o.carded, o.cut, o.failed, o.hidden, o.lost, s.* EXCEPT (who, device, low), c.last, c.compile_last, o.last_seen
 FROM outcomes AS o
 LEFT JOIN stages AS s ON s.who = o.who AND s.device = o.device AND s.low = o.low
+LEFT JOIN common AS c ON c.who = o.who AND c.device = o.device AND c.low = o.low
 ORDER BY IF(o.who = 'players', 0, 1), IF(o.device = 'all', 0, 1), o.device, o.low;

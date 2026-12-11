@@ -86,9 +86,29 @@ describe("Port Ashford's telemetry queries", () => {
     expect(sql['transition.sql']).toContain('APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, black_ms, NULL), 100 IGNORE NULLS)');
     expect(sql['transition.sql']).toContain('COUNTIF(IFNULL(hid_ms, 0) > 0) AS hidden_drives');
     const groups = sql['transition.sql'].match(/UNNEST\(\[STRUCT\([^\n]*\]\) AS grp/g);
-    expect(groups).toHaveLength(2);
+    // The stages' lines, and the most common `last` and `compileLast` of each line.
+    expect(groups).toHaveLength(3);
     for (const g of groups) expect(g).toContain("STRUCT(device AS device, 'all' AS low), STRUCT('all' AS device, 'all' AS low)");
     expect(sql['machines.sql']).toContain('json_payload.black)');
+  });
+
+  it('reads what the black waited for, a field a row from before it lacks leaving no trace in a median', () => {
+    const text = sql['transition.sql'];
+    const fields = ['blackTown', 'blackEngine', 'blackSettle', 'blackRest', 'blackBlockMs', 'compiles', 'compileMs', 'waitPipelines', 'deviceKept', 'last', 'compileLast'];
+    for (const field of fields) expect(text, field).toContain(`json_payload.${field})`);
+    // A number is cast so that a missing or odd one is null; null medians ignore it, over the drives whose page was not hidden.
+    for (const column of ['black_town_ms', 'black_engine_ms', 'black_settle_ms', 'black_rest_ms', 'black_block_ms', 'compile_ms', 'compiles', 'wait_pipelines']) {
+      expect(text, column).toContain(`APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, ${column}, NULL), 100 IGNORE NULLS)[OFFSET(50)]`);
+      expect(text, column).toContain(`APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, ${column}, NULL), 100 IGNORE NULLS)[OFFSET(90)]`);
+    }
+    expect(text).not.toMatch(/(?<!SAFE_)CAST\(JSON_VALUE\(json_payload\.(blackTown|blackEngine|blackSettle|blackRest|blackBlockMs|compiles|compileMs|waitPipelines|deviceKept)\) AS/);
+    for (const field of fields.slice(0, 9)) expect(text, field).toMatch(new RegExp(`SAFE_CAST\\(JSON_VALUE\\(json_payload\\.${field}\\) AS`));
+    expect(text).toContain('SAFE_DIVIDE(COUNTIF(device_kept), COUNTIF(device_kept IS NOT NULL)), 2) AS device_kept_share');
+    // The columns the admin page shows: the old ones stay, the new come after the stages' and before `last_seen`.
+    const select = text.slice(text.lastIndexOf('\nSELECT o.who'));
+    expect(select).toContain('s.* EXCEPT (who, device, low), c.last, c.compile_last, o.last_seen');
+    for (const column of ['black_s_median', 'black_s_p90', 'engine_ready_s_median', 'kept_hit', 'black_town_s_median', 'black_rest_s_p90', 'black_block_s_median', 'compiles_median', 'wait_pipelines_p90', 'compile_s_median'])
+      expect(text, column).toContain(`AS ${column}`);
   });
 
   it('reads every range and zone as the admin routes rewrite them', () => {
