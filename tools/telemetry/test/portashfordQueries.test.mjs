@@ -103,6 +103,11 @@ describe("Port Ashford's telemetry queries", () => {
     }
     expect(text).not.toMatch(/(?<!SAFE_)CAST\(JSON_VALUE\(json_payload\.(blackTown|blackEngine|blackSettle|blackRest|blackBlockMs|compiles|compileMs|waitPipelines|deviceKept)\) AS/);
     for (const field of fields.slice(0, 9)) expect(text, field).toMatch(new RegExp(`SAFE_CAST\\(JSON_VALUE\\(json_payload\\.${field}\\) AS`));
+    // The engine's fields are `drive_why`'s, joined to `drive_in` by the session, a drive with none keeping its older columns.
+    expect(text).toContain("'drive_in', 'drive_why', 'drive_failed'");
+    expect(cte(text, 'whys')).toContain("WHERE n = 'drive_why'");
+    expect(cte(text, 'drives')).toContain('LEFT JOIN whys AS w ON w.sid = d.sid AND w.who = s.who');
+    expect(cte(text, 'drives')).toContain("WHERE d.n = 'drive_in'");
     expect(text).toContain('SAFE_DIVIDE(COUNTIF(device_kept), COUNTIF(device_kept IS NOT NULL)), 2) AS device_kept_share');
     // The columns the admin page shows: the old ones stay, the new come after the stages' and before `last_seen`.
     const select = text.slice(text.lastIndexOf('\nSELECT o.who'));

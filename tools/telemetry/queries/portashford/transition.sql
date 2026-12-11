@@ -31,7 +31,8 @@
 -- scenery mark (`blackSettle`); `black_rest_s_*`, what neither explains (the
 -- cut itself, other stages; `blackRest`); `black_block_s_*`, the main-thread
 -- blocks of 50 ms or more during the black (`blackBlockMs`). From the engine's
--- own account of the session: `compiles_*`, the pipelines it made
+-- own account of the session (its `drive_why` row, joined by the session):
+-- `compiles_*`, the pipelines it made
 -- (`compiles`); `compile_s_*`, their summed wait (`compileMs`);
 -- `wait_pipelines_*`, the frames settling was kept waiting on a pipeline
 -- (`waitPipelines`). Each is a median and a 90th percentile, in seconds but
@@ -158,7 +159,7 @@ events AS (
     timestamp
   FROM play
   WHERE JSON_VALUE(json_payload.svc) = 'telemetry'
-    AND JSON_VALUE(json_payload.n) IN ('title_card', 'drive_in', 'drive_failed', 'visibility')
+    AND JSON_VALUE(json_payload.n) IN ('title_card', 'drive_in', 'drive_why', 'drive_failed', 'visibility')
     AND timestamp >= TIMESTAMP(DATE_SUB(DATE_ADD(CURRENT_DATE('America/New_York'), INTERVAL 1 DAY), INTERVAL 30 DAY), 'America/New_York') -- range
 ),
 cards AS (
@@ -181,10 +182,30 @@ per_session AS (
   JOIN events AS e USING (sid)
   GROUP BY c.who, c.sid, c.touch, c.low
 ),
+-- The engine's account of the wait is its own row, `drive_why`, told beside
+-- `drive_in` (the server's 40 fields a row do not hold both): joined to its
+-- `drive_in` by the session. A drive from before `drive_why` has no such row and
+-- keeps every older column; its engine fields are null.
+whys AS (
+  SELECT who, sid, compiles, compile_ms, wait_pipelines, device_kept, compile_last
+  FROM events
+  WHERE n = 'drive_why'
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY who, sid ORDER BY t) = 1
+),
 drives AS (
-  SELECT d.* EXCEPT (who), s.who, s.device, s.low AS low_tier
+  SELECT
+    d.* EXCEPT (who, compiles, compile_ms, wait_pipelines, device_kept, compile_last),
+    s.who,
+    s.device,
+    s.low AS low_tier,
+    w.compiles,
+    w.compile_ms,
+    w.wait_pipelines,
+    IFNULL(d.device_kept, w.device_kept) AS device_kept,
+    w.compile_last
   FROM events AS d
   JOIN per_session AS s USING (sid)
+  LEFT JOIN whys AS w ON w.sid = d.sid AND w.who = s.who
   WHERE d.n = 'drive_in'
 ),
 outcomes AS (
