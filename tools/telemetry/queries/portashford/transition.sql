@@ -38,6 +38,11 @@
 -- (`waitPipelines`). Each is a median and a 90th percentile, in seconds but
 -- for the two counts. `device_kept_share` is the share of the rows that say it
 -- (`deviceKept`) whose session started on the device the one before kept.
+-- `drive_first` (told 15 s after the cut, joined by the session): `first_block_s_median`
+-- and `first_block_max_s_median`, the median of the main-thread blocks' sum and
+-- of the longest in those 15 s (`blockMs`, `blockMax`), and `first_stall_share`,
+-- the share of the drives that have the row with a block of 250 ms or more
+-- (`blocks250` above 0). Drives from before it have them null.
 -- `last` and `compile_last` are the most common `last` (the stage that stood
 -- last before the cut) and `compileLast` (the pipeline that resolved last
 -- before the engine's ready). A row from before a field existed has it null,
@@ -156,10 +161,13 @@ events AS (
     SAFE_CAST(JSON_VALUE(json_payload.deviceKept) AS BOOL) AS device_kept,
     JSON_VALUE(json_payload.last) AS last,
     JSON_VALUE(json_payload.compileLast) AS compile_last,
+    SAFE_CAST(JSON_VALUE(json_payload.blockMs) AS INT64) AS first_block_ms,
+    SAFE_CAST(JSON_VALUE(json_payload.blockMax) AS INT64) AS first_block_max_ms,
+    SAFE_CAST(JSON_VALUE(json_payload.blocks250) AS INT64) AS first_blocks250,
     timestamp
   FROM play
   WHERE JSON_VALUE(json_payload.svc) = 'telemetry'
-    AND JSON_VALUE(json_payload.n) IN ('title_card', 'drive_in', 'drive_why', 'drive_failed', 'visibility')
+    AND JSON_VALUE(json_payload.n) IN ('title_card', 'drive_in', 'drive_why', 'drive_first', 'drive_failed', 'visibility')
     AND timestamp >= TIMESTAMP(DATE_SUB(DATE_ADD(CURRENT_DATE('America/New_York'), INTERVAL 1 DAY), INTERVAL 30 DAY), 'America/New_York') -- range
 ),
 cards AS (
@@ -192,9 +200,17 @@ whys AS (
   WHERE n = 'drive_why'
   QUALIFY ROW_NUMBER() OVER (PARTITION BY who, sid ORDER BY t) = 1
 ),
+-- `drive_first`, told once 15 s after the cut: the main-thread blocks in the half
+-- minute from the engage on, joined to the drive the same way.
+firsts AS (
+  SELECT who, sid, first_block_ms, first_block_max_ms, first_blocks250
+  FROM events
+  WHERE n = 'drive_first'
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY who, sid ORDER BY t) = 1
+),
 drives AS (
   SELECT
-    d.* EXCEPT (who, compiles, compile_ms, wait_pipelines, device_kept, compile_last),
+    d.* EXCEPT (who, compiles, compile_ms, wait_pipelines, device_kept, compile_last, first_block_ms, first_block_max_ms, first_blocks250),
     s.who,
     s.device,
     s.low AS low_tier,
@@ -202,10 +218,14 @@ drives AS (
     w.compile_ms,
     w.wait_pipelines,
     IFNULL(d.device_kept, w.device_kept) AS device_kept,
-    w.compile_last
+    w.compile_last,
+    f.first_block_ms,
+    f.first_block_max_ms,
+    f.first_blocks250
   FROM events AS d
   JOIN per_session AS s USING (sid)
   LEFT JOIN whys AS w ON w.sid = d.sid AND w.who = s.who
+  LEFT JOIN firsts AS f ON f.sid = d.sid AND f.who = s.who
   WHERE d.n = 'drive_in'
 ),
 outcomes AS (
@@ -277,6 +297,9 @@ stages AS (
     ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, compiles, NULL), 100 IGNORE NULLS)[OFFSET(90)], 0) AS compiles_p90,
     ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, wait_pipelines, NULL), 100 IGNORE NULLS)[OFFSET(50)], 0) AS wait_pipelines_median,
     ROUND(APPROX_QUANTILES(IF(IFNULL(hid_ms, 0) = 0, wait_pipelines, NULL), 100 IGNORE NULLS)[OFFSET(90)], 0) AS wait_pipelines_p90,
+    ROUND(APPROX_QUANTILES(first_block_ms, 100 IGNORE NULLS)[OFFSET(50)] / 1000, 2) AS first_block_s_median,
+    ROUND(APPROX_QUANTILES(first_block_max_ms, 100 IGNORE NULLS)[OFFSET(50)] / 1000, 2) AS first_block_max_s_median,
+    ROUND(SAFE_DIVIDE(COUNTIF(first_blocks250 > 0), COUNTIF(first_blocks250 IS NOT NULL)), 2) AS first_stall_share,
     ROUND(SAFE_DIVIDE(COUNTIF(device_kept), COUNTIF(device_kept IS NOT NULL)), 2) AS device_kept_share,
     COUNTIF(bound) AS bound,
     COUNTIF(kept = 'hit') AS kept_hit,
