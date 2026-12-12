@@ -104,7 +104,7 @@ describe("Port Ashford's telemetry queries", () => {
     expect(text).not.toMatch(/(?<!SAFE_)CAST\(JSON_VALUE\(json_payload\.(blackTown|blackEngine|blackSettle|blackRest|blackBlockMs|compiles|compileMs|waitPipelines|deviceKept)\) AS/);
     for (const field of fields.slice(0, 9)) expect(text, field).toMatch(new RegExp(`SAFE_CAST\\(JSON_VALUE\\(json_payload\\.${field}\\) AS`));
     // The engine's fields are `drive_why`'s, joined to `drive_in` by the session, a drive with none keeping its older columns.
-    expect(text).toContain("'drive_in', 'drive_why', 'drive_first', 'drive_failed'");
+    expect(text).toContain("'drive_in', 'drive_why', 'drive_first', 'drive_handed', 'drive_failed'");
     expect(cte(text, 'whys')).toContain("WHERE n = 'drive_why'");
     expect(cte(text, 'drives')).toContain('LEFT JOIN whys AS w ON w.sid = d.sid AND w.who = s.who');
     expect(cte(text, 'drives')).toContain("WHERE d.n = 'drive_in'");
@@ -115,6 +115,13 @@ describe("Port Ashford's telemetry queries", () => {
     for (const field of ['blockMs', 'blockMax', 'blocks250']) expect(text, field).toMatch(new RegExp(`SAFE_CAST\\(JSON_VALUE\\(json_payload\\.${field}\\) AS`));
     for (const column of ['first_block_s_median', 'first_block_max_s_median']) expect(text, column).toContain(`AS ${column}`);
     expect(text).toContain('SAFE_DIVIDE(COUNTIF(first_blocks250 > 0), COUNTIF(first_blocks250 IS NOT NULL)), 2) AS first_stall_share');
+    // `drive_handed`, the same again for the half minute from the hand-over, with the share whose models were left to read in it.
+    expect(cte(text, 'handeds')).toContain("WHERE n = 'drive_handed'");
+    expect(cte(text, 'drives')).toContain('LEFT JOIN handeds AS g ON g.sid = d.sid AND g.who = s.who');
+    expect(text).toMatch(/SAFE_CAST\(JSON_VALUE\(json_payload\.modelsLeft\) AS BOOL\)/);
+    expect(text).toContain('AS handed_block_max_s_median');
+    expect(text).toContain('SAFE_DIVIDE(COUNTIF(handed_blocks250 > 0), COUNTIF(handed_blocks250 IS NOT NULL)), 2) AS handed_stall_share');
+    expect(text).toContain('SAFE_DIVIDE(COUNTIF(models_left), COUNTIF(models_left IS NOT NULL)), 2) AS models_left_share');
     expect(text).toContain('SAFE_DIVIDE(COUNTIF(device_kept), COUNTIF(device_kept IS NOT NULL)), 2) AS device_kept_share');
     // The columns the admin page shows: the old ones stay, the new come after the stages' and before `last_seen`.
     const select = text.slice(text.lastIndexOf('\nSELECT o.who'));

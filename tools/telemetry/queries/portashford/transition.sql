@@ -43,6 +43,10 @@
 -- of the longest in those 15 s (`blockMs`, `blockMax`), and `first_stall_share`,
 -- the share of the drives that have the row with a block of 250 ms or more
 -- (`blocks250` above 0). Drives from before it have them null.
+-- `drive_handed` (the same watch for the 30 s from the drive in's hand-over,
+-- joined the same way): `handed_block_max_s_median`, `handed_stall_share`, and
+-- `models_left_share`, the share of its rows whose models were not all read
+-- by the cut (`modelsLeft`), so the rest were read after the hand-over.
 -- `last` and `compile_last` are the most common `last` (the stage that stood
 -- last before the cut) and `compileLast` (the pipeline that resolved last
 -- before the engine's ready). A row from before a field existed has it null,
@@ -164,10 +168,11 @@ events AS (
     SAFE_CAST(JSON_VALUE(json_payload.blockMs) AS INT64) AS first_block_ms,
     SAFE_CAST(JSON_VALUE(json_payload.blockMax) AS INT64) AS first_block_max_ms,
     SAFE_CAST(JSON_VALUE(json_payload.blocks250) AS INT64) AS first_blocks250,
+    SAFE_CAST(JSON_VALUE(json_payload.modelsLeft) AS BOOL) AS models_left,
     timestamp
   FROM play
   WHERE JSON_VALUE(json_payload.svc) = 'telemetry'
-    AND JSON_VALUE(json_payload.n) IN ('title_card', 'drive_in', 'drive_why', 'drive_first', 'drive_failed', 'visibility')
+    AND JSON_VALUE(json_payload.n) IN ('title_card', 'drive_in', 'drive_why', 'drive_first', 'drive_handed', 'drive_failed', 'visibility')
     AND timestamp >= TIMESTAMP(DATE_SUB(DATE_ADD(CURRENT_DATE('America/New_York'), INTERVAL 1 DAY), INTERVAL 30 DAY), 'America/New_York') -- range
 ),
 cards AS (
@@ -208,9 +213,17 @@ firsts AS (
   WHERE n = 'drive_first'
   QUALIFY ROW_NUMBER() OVER (PARTITION BY who, sid ORDER BY t) = 1
 ),
+-- `drive_handed`, told once 30 s after the drive in's hand-over: the same blocks
+-- over that half minute, and whether models were left to read in it.
+handeds AS (
+  SELECT who, sid, first_block_max_ms AS handed_block_max_ms, first_blocks250 AS handed_blocks250, models_left
+  FROM events
+  WHERE n = 'drive_handed'
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY who, sid ORDER BY t) = 1
+),
 drives AS (
   SELECT
-    d.* EXCEPT (who, compiles, compile_ms, wait_pipelines, device_kept, compile_last, first_block_ms, first_block_max_ms, first_blocks250),
+    d.* EXCEPT (who, compiles, compile_ms, wait_pipelines, device_kept, compile_last, first_block_ms, first_block_max_ms, first_blocks250, models_left),
     s.who,
     s.device,
     s.low AS low_tier,
@@ -221,11 +234,15 @@ drives AS (
     w.compile_last,
     f.first_block_ms,
     f.first_block_max_ms,
-    f.first_blocks250
+    f.first_blocks250,
+    g.handed_block_max_ms,
+    g.handed_blocks250,
+    g.models_left
   FROM events AS d
   JOIN per_session AS s USING (sid)
   LEFT JOIN whys AS w ON w.sid = d.sid AND w.who = s.who
   LEFT JOIN firsts AS f ON f.sid = d.sid AND f.who = s.who
+  LEFT JOIN handeds AS g ON g.sid = d.sid AND g.who = s.who
   WHERE d.n = 'drive_in'
 ),
 outcomes AS (
@@ -300,6 +317,9 @@ stages AS (
     ROUND(APPROX_QUANTILES(first_block_ms, 100 IGNORE NULLS)[OFFSET(50)] / 1000, 2) AS first_block_s_median,
     ROUND(APPROX_QUANTILES(first_block_max_ms, 100 IGNORE NULLS)[OFFSET(50)] / 1000, 2) AS first_block_max_s_median,
     ROUND(SAFE_DIVIDE(COUNTIF(first_blocks250 > 0), COUNTIF(first_blocks250 IS NOT NULL)), 2) AS first_stall_share,
+    ROUND(APPROX_QUANTILES(handed_block_max_ms, 100 IGNORE NULLS)[OFFSET(50)] / 1000, 2) AS handed_block_max_s_median,
+    ROUND(SAFE_DIVIDE(COUNTIF(handed_blocks250 > 0), COUNTIF(handed_blocks250 IS NOT NULL)), 2) AS handed_stall_share,
+    ROUND(SAFE_DIVIDE(COUNTIF(models_left), COUNTIF(models_left IS NOT NULL)), 2) AS models_left_share,
     ROUND(SAFE_DIVIDE(COUNTIF(device_kept), COUNTIF(device_kept IS NOT NULL)), 2) AS device_kept_share,
     COUNTIF(bound) AS bound,
     COUNTIF(kept = 'hit') AS kept_hit,
