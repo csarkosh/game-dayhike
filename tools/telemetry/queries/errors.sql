@@ -26,8 +26,7 @@
 -- GPU, a `HeadlessChrome` user agent, or `wd`, the page's navigator.webdriver:
 -- headless Chrome on a real GPU names NVIDIA or Apple, not SwiftShader), and
 -- not a session of Port Ashford's, which reports to the same service (one
--- with a row whose `path` starts `/portashford`; its own queries are in
--- `portashford/`).
+-- with a row whose `path` starts `/portashford` or `/downbelow`; each has its own query folder).
 WITH real AS (
   SELECT timestamp, json_payload
   FROM `fps-csarko.global.dayhike-telemetry._AllLogs`
@@ -47,7 +46,7 @@ WITH real AS (
     AND IFNULL(JSON_VALUE(json_payload.sid), '') NOT IN (
       SELECT DISTINCT JSON_VALUE(json_payload.sid)
       FROM `fps-csarko.global.dayhike-telemetry._AllLogs`
-      WHERE STARTS_WITH(JSON_VALUE(json_payload.path), '/portashford')
+      WHERE (STARTS_WITH(JSON_VALUE(json_payload.path), '/portashford') OR STARTS_WITH(JSON_VALUE(json_payload.path), '/downbelow'))
         AND JSON_VALUE(json_payload.sid) IS NOT NULL
         AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 90 DAY)
     )
@@ -79,7 +78,7 @@ software_away AS (
     AND IFNULL(JSON_VALUE(json_payload.sid), '') NOT IN (
       SELECT DISTINCT JSON_VALUE(json_payload.sid)
       FROM `fps-csarko.global.dayhike-telemetry._AllLogs`
-      WHERE STARTS_WITH(JSON_VALUE(json_payload.path), '/portashford')
+      WHERE (STARTS_WITH(JSON_VALUE(json_payload.path), '/portashford') OR STARTS_WITH(JSON_VALUE(json_payload.path), '/downbelow'))
         AND JSON_VALUE(json_payload.sid) IS NOT NULL
         AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 90 DAY)
     )
@@ -95,7 +94,7 @@ owner AS (
     AND IFNULL(JSON_VALUE(json_payload.sid), '') NOT IN (
       SELECT DISTINCT JSON_VALUE(json_payload.sid)
       FROM `fps-csarko.global.dayhike-telemetry._AllLogs`
-      WHERE STARTS_WITH(JSON_VALUE(json_payload.path), '/portashford')
+      WHERE (STARTS_WITH(JSON_VALUE(json_payload.path), '/portashford') OR STARTS_WITH(JSON_VALUE(json_payload.path), '/downbelow'))
         AND JSON_VALUE(json_payload.sid) IS NOT NULL
         AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 90 DAY)
     )

@@ -19,11 +19,12 @@ function cte(text, name) {
   return text.slice(from + `${name} AS (\n`.length, text.indexOf('\n),\n', from));
 }
 
-const ANOTHER_GAME = `IFNULL(JSON_VALUE(json_payload.sid), '') NOT IN (
+const PORT = `IFNULL(JSON_VALUE(json_payload.sid), '') NOT IN (
       SELECT DISTINCT JSON_VALUE(json_payload.sid)
       FROM \`fps-csarko.global.dayhike-telemetry._AllLogs\`
       WHERE STARTS_WITH(JSON_VALUE(json_payload.path), '/portashford')`;
-const THIS_GAME = ANOTHER_GAME.replace('NOT IN (', 'IN (');
+const ANOTHER_GAME = PORT.replace("WHERE STARTS_WITH(JSON_VALUE(json_payload.path), '/portashford')", "WHERE (STARTS_WITH(JSON_VALUE(json_payload.path), '/portashford') OR STARTS_WITH(JSON_VALUE(json_payload.path), '/downbelow'))");
+const THIS_GAME = PORT.replace('NOT IN (', 'IN (');
 /** The same, as the lookups ask it, two spaces further out. */
 const THIS_GAME_LOOKUP = `IFNULL(JSON_VALUE(json_payload.sid), '') IN (
     SELECT DISTINCT JSON_VALUE(json_payload.sid)

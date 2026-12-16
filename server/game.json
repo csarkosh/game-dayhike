@@ -14,6 +14,10 @@
   ],
   "queries": "../tools/telemetry/queries",
   "games": {
+    "downbelow": {
+      "queries": "../tools/telemetry/queries/downbelow",
+      "names": ["kpis", "progress"]
+    },
     "portashford": {
       "queries": "../tools/telemetry/queries/portashford",
       "names": ["funnel", "kpis", "players", "machines", "errors", "transition", "places"]

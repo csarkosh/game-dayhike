@@ -195,3 +195,10 @@ WHERE JSON_VALUE(json_payload.svc) = 'telemetry'
   AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 7 DAY)
 ORDER BY timestamp DESC;
 ```
+
+### Down Below
+
+A session with a /downbelow path belongs to the mine across every batch, including
+rows without a path. Day Hike excludes those session IDs. The downbelow directory
+holds kpis.sql for the admin index and progress.sql for counts of every recorded
+event, split by stage, cause of death and outcome where applicable.
