@@ -3,7 +3,8 @@ WITH real AS (
   SELECT timestamp, json_payload
   FROM `fps-csarko.global.dayhike-telemetry._AllLogs`
   WHERE IFNULL(JSON_VALUE(json_payload.build), '') != 'verify'
-    AND IFNULL(JSON_VALUE(json_payload.tester), '') != 'true'
+    AND (IFNULL(JSON_VALUE(json_payload.tester), '') != 'true' OR JSON_VALUE(json_payload.owner) = 'true')
+    AND IFNULL(JSON_VALUE(json_payload.preview), '') != 'true'
     AND IFNULL(JSON_VALUE(json_payload.verify), '') != 'true'
     AND IFNULL(JSON_VALUE(json_payload.gpu), '') NOT LIKE '%SwiftShader%'
     AND IFNULL(JSON_VALUE(json_payload.ua), '') NOT LIKE '%HeadlessChrome%'
@@ -25,6 +26,7 @@ WITH real AS (
 ),
 activity AS (
   SELECT JSON_VALUE(json_payload.sid) AS sid,
+    IF(JSON_VALUE(json_payload.owner) = 'true', 'you', 'players') AS who,
     JSON_VALUE(json_payload.n) AS event_name,
     CASE JSON_VALUE(json_payload.n)
       WHEN 'phase' THEN JSON_VALUE(json_payload.phase)
@@ -35,8 +37,8 @@ activity AS (
   WHERE JSON_VALUE(json_payload.svc) = 'telemetry'
     AND timestamp >= TIMESTAMP(DATE_SUB(DATE_ADD(CURRENT_DATE('America/New_York'), INTERVAL 1 DAY), INTERVAL 7 DAY), 'America/New_York') -- range
 )
-SELECT event_name, detail, COUNT(DISTINCT sid) AS sessions, COUNT(*) AS occurrences
+SELECT who, event_name, detail, COUNT(DISTINCT sid) AS sessions, COUNT(*) AS occurrences
 FROM activity
 WHERE event_name IS NOT NULL
-GROUP BY event_name, detail
+GROUP BY who, event_name, detail
 ORDER BY sessions DESC, event_name, detail;
