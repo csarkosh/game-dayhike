@@ -40,6 +40,14 @@ describe("Day Hike's server settings (server/game.json)", () => {
       ],
       queries: '../tools/telemetry/queries',
       games: {
+        ascentfromdarkness: {
+          queries: '../tools/telemetry/queries/ascentfromdarkness',
+          names: ['kpis', 'progress'],
+        },
+        downbelow: {
+          queries: '../tools/telemetry/queries/downbelow',
+          names: ['kpis', 'progress'],
+        },
         portashford: {
           queries: '../tools/telemetry/queries/portashford',
           names: ['funnel', 'kpis', 'players', 'machines', 'errors', 'transition', 'places'],
@@ -48,7 +56,7 @@ describe("Day Hike's server settings (server/game.json)", () => {
     });
   });
 
-  it("names Port Ashford's queries folder, holding a file for each name its routes allow, which the image carries", () => {
+  it("ships exactly the reports and lookups each game supports", () => {
     const { games } = JSON.parse(SETTINGS_TEXT);
     for (const [slug, game] of Object.entries(games)) {
       expect(slug).toMatch(/^[a-z]{2,24}$/);
@@ -56,9 +64,9 @@ describe("Day Hike's server settings (server/game.json)", () => {
       const folder = resolve(dirname(SETTINGS_PATH), game.queries);
       expect(existsSync(folder), folder).toBe(true);
       const files = readdirSync(folder).filter((name) => name.endsWith('.sql')).map((name) => name.slice(0, -4));
-      for (const name of game.names) expect(files, `${slug}/${name}.sql`).toContain(name);
-      // The live mark and the drawers' lookups, which a slugged route allows where the file is there.
-      for (const name of ['now', 'session', 'visitor']) expect(files, `${slug}/${name}.sql`).toContain(name);
+      // Only Port Ashford offers live activity and individual session and visitor drawers.
+      const lookups = slug === 'portashford' ? ['now', 'session', 'visitor'] : [];
+      expect(files.sort(), slug).toEqual([...game.names, ...lookups].sort());
       // The image copies the whole queries folder, this one inside it.
       expect(game.queries.startsWith('../tools/telemetry/queries/')).toBe(true);
     }
