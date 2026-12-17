@@ -34,7 +34,10 @@ describe('checkQueries', () => {
     const mine = queries.filter((q) => q.name.startsWith('downbelow/'));
     expect(mine.map((q) => q.name)).toEqual(['downbelow/kpis', 'downbelow/progress']);
     for (const q of mine) expect(q.sql).toContain("STARTS_WITH(JSON_VALUE(json_payload.path), '/downbelow')");
-    expect(queries.length).toBe(savedQueries(QUERIES_DIR).length + theirs.length + mine.length);
+    const ascent = queries.filter((q) => q.name.startsWith('ascentfromdarkness/'));
+    expect(ascent.map((q) => q.name)).toEqual(['ascentfromdarkness/kpis', 'ascentfromdarkness/progress']);
+    for (const q of ascent) expect(q.sql).toContain("STARTS_WITH(JSON_VALUE(json_payload.path), '/ascentfromdarkness')");
+    expect(queries.length).toBe(savedQueries(QUERIES_DIR).length + theirs.length + mine.length + ascent.length);
     const problems = await checkQueries(queries.filter((q) => q.name.startsWith('portashford/')), 'p', 'd', async (sql) => {
       expect(sql).not.toContain('global.dayhike-telemetry');
       expect(sql).not.toContain('-- range');

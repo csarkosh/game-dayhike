@@ -52,7 +52,7 @@ const SHOOT = `IFNULL(JSON_VALUE(json_payload.sid), '') NOT IN (
 const ANOTHER_GAME = `IFNULL(JSON_VALUE(json_payload.sid), '') NOT IN (
       SELECT DISTINCT JSON_VALUE(json_payload.sid)
       FROM \`fps-csarko.global.dayhike-telemetry._AllLogs\`
-      WHERE (STARTS_WITH(JSON_VALUE(json_payload.path), '/portashford') OR STARTS_WITH(JSON_VALUE(json_payload.path), '/downbelow'))
+      WHERE (STARTS_WITH(JSON_VALUE(json_payload.path), '/portashford') OR STARTS_WITH(JSON_VALUE(json_payload.path), '/downbelow') OR STARTS_WITH(JSON_VALUE(json_payload.path), '/ascentfromdarkness'))
         AND JSON_VALUE(json_payload.sid) IS NOT NULL
         AND timestamp >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 90 DAY)
     )`;
@@ -61,7 +61,7 @@ const ANOTHER_GAME = `IFNULL(JSON_VALUE(json_payload.sid), '') NOT IN (
 function reads(body, row, all) {
   const where = body.slice(body.indexOf('  WHERE ') + '  WHERE '.length);
   const shot = new Set(all.filter((r) => r.n === 'cmd' && r.sid != null).map((r) => r.sid));
-  const ported = new Set(all.filter((r) => ['/portashford', '/downbelow'].some((prefix) => String(r.path ?? '').startsWith(prefix)) && r.sid != null).map((r) => r.sid));
+  const ported = new Set(all.filter((r) => ['/portashford', '/downbelow', '/ascentfromdarkness'].some((prefix) => String(r.path ?? '').startsWith(prefix)) && r.sid != null).map((r) => r.sid));
   const of = (field) => (row[field] == null ? null : String(row[field]));
   return where.replace(SHOOT, 'NOT IN SHOOT').replace(ANOTHER_GAME, 'NOT IN ANOTHER GAME').split('\n    AND ').every((condition) => {
     let m;
@@ -111,6 +111,8 @@ describe('the rows the funnel and the errors list read', () => {
     // A session of Port Ashford's, on the same service: its page's rows, and the server's
     // `geo` row, which can come without the page's `path`.
     row('port', 'page', { path: '/portashford/' }),
+    row('ascent', 'page', { path: '/ascentfromdarkness/' }),
+    row('ascent', 'geo', { path: undefined }),
     row('mine', 'page', { path: '/downbelow/' }),
     row('port', 'geo', { path: undefined }),
     row('port', 'turned_away', { gpu: SWIFTSHADER, path: '/portashford/', reason: 'software' }),

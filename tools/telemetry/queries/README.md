@@ -202,3 +202,10 @@ A session with a /downbelow path belongs to the mine across every batch, includi
 rows without a path. Day Hike excludes those session IDs. The downbelow directory
 holds kpis.sql for the admin index and progress.sql for counts of every recorded
 event, split by stage, cause of death and outcome where applicable.
+
+### The Ascent from Darkness
+
+Sessions with a path under /ascentfromdarkness belong to this game across batches.
+The public KPIs exclude owner and preview sessions. The progress report separates
+owner play, groups checkpoints and respawns by light, and counts wins with the
+win event. A session may reach several lights or die more than once.
