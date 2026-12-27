@@ -2,9 +2,9 @@
  * The pieces at the top corners of the title screen: the way back to the page that lists all the games, and the box the
  * account's circle is drawn in. Both go into the title's `.landing` element, after its panels, so that the keyboard and a
  * controller reach every button of the title first. Their sheet stays on the page once a title has been made. The
- * sister game's `titleCorners.ts` is the same pieces, in its languages: change one, change both. Day Hike's alone, and
- * not to be lost in a copy: the sheet's sound button rules (the sister has its glide from its page's own sheet), with
- * their 150 ms wait off to Settings or Credits, and the link's and the box's 150 ms late arrival (`@starting-style`).
+ * sister game's `titleCorners.ts` is the same pieces, in its languages: change one, change both. What differs, and is not
+ * to be lost in a copy: the sound button's glide is in this sheet (the sister has it from its page's own), the late
+ * arrival is by `@starting-style` (the sister's by a keyframe), and here the account's box comes late too.
  */
 
 /** What the account site's script offers: `mark` draws the circle into `slot` and keeps it current. */

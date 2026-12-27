@@ -593,12 +593,22 @@ export function renderLanding(
   paint(view);
   container.append(style, root);
 
+  // The party box gives its height only when it is painted (the engine's
+  // roster.ts), and a turned phone or a resized window changes that height
+  // without a paint: the panels would end under the box, or far above it.
+  const measureRoster = (): void => {
+    const roster = document.body.querySelector<HTMLElement>("aside.roster");
+    if (roster) document.documentElement.style.setProperty("--roster-height", `${roster.offsetHeight}px`);
+  };
+  window.addEventListener("resize", measureRoster);
+
   return {
     setView: paint,
     setPanel(next) {
       showPanel(next);
     },
     dispose() {
+      window.removeEventListener("resize", measureRoster);
       root.remove();
       style.remove();
     },

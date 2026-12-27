@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { HIKE_MODES } from "../../src/game/gameMode.js";
 import { renderLanding } from "../../src/game/landing.js";
 import { WAITING_FOR_HOST, landingModel, landingPanelFocus, type LandingInput } from "../../src/game/landingModel.js";
+import { createRoster } from "@csarkosh/engine/game/roster";
 import { asHtml, installStandInDom } from "@csarkosh/engine/testing/standInDom";
 
 const MAC = {
@@ -168,6 +169,26 @@ describe("the painted title", () => {
     const tokens = order.find((el) => el.classList.contains("tokens"))!;
     expect(order.indexOf(play)).toBeLessThan(order.indexOf(tokens));
     expect(order.indexOf(tokens)).toBeLessThan(order.indexOf(first[0]!));
+  });
+
+  it("takes the party's height again when the window changes, as long as it is up", () => {
+    const { handle } = title({ desktop: false, host: "darwin-arm64", latest: null });
+    const doc = document as unknown as ReturnType<typeof installStandInDom>;
+    const setProperty = vi.fn();
+    Object.assign(doc, { documentElement: { style: { setProperty } } });
+    const turned = (): void => doc.window.fire({ type: "resize" } as never);
+    // A page without a party has no box to measure.
+    turned();
+    expect(setProperty).not.toHaveBeenCalled();
+    // The engine's own box, so that this finds what the page finds.
+    const nothing = (): void => {};
+    createRoster({ onInvite: nothing, onRetry: nothing, onRename: nothing });
+    Object.assign(doc.body.children.find((el) => el.classList.contains("roster"))!, { offsetHeight: 187 });
+    turned();
+    expect(setProperty.mock.calls).toEqual([["--roster-height", "187px"]]);
+    handle.dispose();
+    turned();
+    expect(setProperty).toHaveBeenCalledTimes(1);
   });
 
   it("has neither in the desktop app, which keeps its tokens line", () => {
