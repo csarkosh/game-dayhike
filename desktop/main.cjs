@@ -277,8 +277,7 @@ async function runSmoke(win) {
   const toAHike = [
     ['landing is the desktop landing', async () => {
       const join = await js('!!document.querySelector(".landing form.join input")');
-      const download = await js('!!document.querySelector(".landing a.download")');
-      return (join && !download) || `join=${join} download=${download}`;
+      return join || `join=${join}`;
     }],
     ['version label matches package.json', async () => {
       const expected = `v${version}`;

@@ -108,9 +108,18 @@ describe("the sheet the corners need", () => {
   });
 
   it("takes the link and the box away on Settings and Credits, after a fade, and moves nothing under reduced motion", () => {
-    expect(TITLE_CORNERS_STYLE).toContain(".landing:is(.show-settings, .show-credits) > :is(.games-link, .acct-slot)");
-    expect(TITLE_CORNERS_STYLE).toContain("visibility: hidden");
-    expect(TITLE_CORNERS_STYLE).toContain("@media (prefers-reduced-motion: reduce)");
+    const [moving, still] = TITLE_CORNERS_STYLE.split("@media (prefers-reduced-motion: reduce)");
+    expect(moving).toContain(".landing:is(.show-settings, .show-credits) > :is(.games-link, .acct-slot)");
+    expect(moving).toContain("visibility: hidden");
+    expect(still).toContain(".landing > :is(.games-link, .acct-slot), .landing:is(.show-settings, .show-credits) > :is(.games-link, .acct-slot) { transition: none; }");
+  });
+
+  it("fades the link and the box in, once the sound button has glided clear of their place", () => {
+    // Put in the page with a title, or back from Settings: the same 200 ms, 150 ms late.
+    expect(TITLE_CORNERS_STYLE).toContain("transition: opacity 200ms cubic-bezier(0.05, 0.7, 0.1, 1) 150ms, visibility 0s, background 80ms ease-out;");
+    const start = "@starting-style {\n    .landing > .games-link, .landing > .acct-slot { opacity: 0; }\n  }";
+    // After the rule that gives the link its opacity, which it has to win over.
+    expect(TITLE_CORNERS_STYLE.indexOf(start)).toBeGreaterThan(TITLE_CORNERS_STYLE.indexOf("opacity: 0.92;"));
   });
 
   it("lets no press into the box while it is empty", () => {

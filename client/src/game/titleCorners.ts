@@ -15,7 +15,7 @@ const ACCOUNT_TITLE = "dayhike";
 export const TITLE_CORNERS_STYLE = `
   .landing > .games-link, .landing > .acct-slot {
     position: absolute; z-index: 3; top: calc(14px + env(safe-area-inset-top, 0px)); height: 44px; box-sizing: border-box;
-    transition: opacity 200ms cubic-bezier(0.05, 0.7, 0.1, 1), visibility 0s, background 80ms ease-out;
+    transition: opacity 200ms cubic-bezier(0.05, 0.7, 0.1, 1) 150ms, visibility 0s, background 80ms ease-out;
   }
   .landing > .games-link {
     left: calc(14px + env(safe-area-inset-left, 0px)); display: flex; align-items: center; gap: 9px; padding: 0 17px 0 15px;
@@ -30,6 +30,11 @@ export const TITLE_CORNERS_STYLE = `
     --acct-ink: #fff; --acct-ground: rgba(16, 16, 20, 0.72);
   }
   .landing > .acct-slot:empty { pointer-events: none; }
+  /* A title made again after play is put in the page with its corners, where no transition runs by itself. Then, and
+     back from Settings, they arrive 150 ms late, when the sound button gliding down has cleared the link's place. */
+  @starting-style {
+    .landing > .games-link, .landing > .acct-slot { opacity: 0; }
+  }
   /* Settings and Credits are the title's other panels: both corners leave with the home panel's buttons. */
   .landing:is(.show-settings, .show-credits) > :is(.games-link, .acct-slot) {
     opacity: 0; visibility: hidden;

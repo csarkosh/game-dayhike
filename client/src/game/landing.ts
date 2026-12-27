@@ -100,6 +100,8 @@ const STYLE = `
     list-style: none; margin: 0; padding: 0 1rem 1.5rem; max-width: 40rem; max-height: 60vh;
     overflow-y: auto; font-size: 0.85rem; line-height: 1.6; color: rgba(255, 255, 255, 0.75);
     scrollbar-width: thin; scrollbar-gutter: stable;
+    /* A recording's long file name breaks, or the list is wider than a phone. */
+    overflow-wrap: anywhere;
     scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
     -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent 100%);
     mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent 100%);
@@ -240,12 +242,13 @@ const STYLE = `
      so it leaves with the title screen and is never there, or focusable,
      during a hike. */
   .landing a.tokens {
-    position: absolute; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+    position: absolute; z-index: 21; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
     font-size: 12px; font-weight: normal; line-height: 16px;
     color: rgba(255, 255, 255, 0.62); text-decoration: none; white-space: nowrap;
     transition: opacity 200ms cubic-bezier(0.05, 0.7, 0.1, 1), visibility 0s;
   }
-  /* 44 px to touch, reaching up from under the line; the party box lies over it. */
+  /* 44 px to touch, reaching up from under the line. It stacks over the party box (z-index 20 in the engine's
+     roster.ts), whose bottom 8 px it reaches are bare padding. */
   .landing a.tokens::after { content: ""; position: absolute; left: -12px; right: -12px; bottom: -10px; height: 44px; }
   /* Settings and Credits have no such line: it leaves with the home panel's buttons. */
   .landing:is(.show-settings, .show-credits) > a.tokens {
@@ -315,20 +318,44 @@ const STYLE = `
     .landing .panel.home h1 { margin-bottom: 0; font-size: 1.4rem; }
     .landing .panel.home p { font-size: 0.85rem; }
     .landing .panel.home button { margin-top: 0; }
-    .landing .panel.home button:not(.secondary) { margin-top: 0.5rem; }
+    .landing .panel.home #create { margin-top: 0.5rem; }
   }
   /* A low window wider than a phone's column (a phone held sideways): the
-     roster stands in the corner, so the home panel runs down to the line, and
-     the sentence keeps between the top corners instead, 8rem a side. */
+     sentence keeps between the top corners, 8rem a side, and the home panel
+     starts at the top. */
   @media (min-width: 481px) and (max-height: 480px) {
     .landing .panel.home { bottom: calc(36px + env(safe-area-inset-bottom, 0px)); padding-top: 0.5rem; padding-bottom: 0; }
-    .landing:has(> .games-link) .panel.home { top: 0; }
+    .landing:has(> .games-link) .panel.home { top: 0; padding-top: 0.5rem; padding-bottom: 0; }
     .landing:has(> .games-link) .panel.home p { max-width: min(32rem, calc(100vw - 16rem)); }
   }
+  /* Lower still, the roster is capped to the corner, so the home panel runs
+     down to the line. */
+  @media (min-width: 481px) and (max-height: 420px) {
+    .landing:has(> .games-link) .panel.home { bottom: calc(36px + env(safe-area-inset-bottom, 0px)); }
+  }
+  /* 481 to 719 px wide and taller than that, the roster stands at the right,
+     36 px up, under the centred buttons: the panels end over it, as they do on
+     a phone, Settings and Credits at any height and the home panel in a window
+     low enough for its buttons to meet it. */
+  @media (min-width: 481px) and (max-width: 719px) and (min-height: 421px) {
+    .landing .panel:is(.settings, .credits) { bottom: calc(var(--roster-height, 0px) + 36px + env(safe-area-inset-bottom, 0px)); }
+  }
+  @media (min-width: 481px) and (max-width: 719px) and (min-height: 421px) and (max-height: 729px) {
+    .landing .panel.home { bottom: calc(var(--roster-height, 0px) + 36px + 0.75rem + env(safe-area-inset-bottom, 0px)); padding-bottom: 0; }
+  }
   /* Too narrow besides for the roster to stand clear of Settings and Credits:
-     they keep to the left of it. */
+     they keep to the left of it, and to the right of the sound button. Under
+     568 px there is no width for both, and they start under the button. */
   @media (min-width: 481px) and (max-width: 719px) and (max-height: 420px) {
-    .landing .panel:is(.settings, .credits) { right: calc(50vw - 4rem); }
+    .landing .panel:is(.settings, .credits) { right: calc(50vw - 4rem); left: calc(6.5rem + env(safe-area-inset-left, 0px)); }
+  }
+  @media (min-width: 481px) and (max-width: 567px) and (max-height: 420px) {
+    .landing .panel:is(.settings, .credits) { left: 0; top: calc(58px + env(safe-area-inset-top, 0px)); }
+  }
+  /* The credits list is as wide as a narrow window and, in a short one, as
+     tall: it starts under the sound button. */
+  @media (max-width: 719px) and (max-height: 729px) {
+    .landing .panel.credits { top: calc(58px + env(safe-area-inset-top, 0px)); }
   }
 `;
 

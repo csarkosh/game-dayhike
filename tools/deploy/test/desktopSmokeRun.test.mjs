@@ -24,7 +24,7 @@ const PAGES = {
     '.landing': {}, '.landing form.join input': {}, '.landing .version': { textContent: `v${version}` }, '#create': box(600, 400),
   }),
   webLanding: () => ({
-    '.landing': {}, '.landing form.join input': {}, '.landing a.download': {}, 'a.download': {}, '.landing .version': { textContent: `v${version}` }, '#create': box(600, 400),
+    '.landing': {}, '.landing form.join input': {}, 'a.download': {}, '.landing .version': { textContent: `v${version}` }, '#create': box(600, 400),
   }),
   hike: () => ({ canvas: box(0, 0) }),
   turnedAway: (reason = 'software') => ({

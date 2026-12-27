@@ -98,6 +98,49 @@ describe("the title screen's Buy me tokens line", () => {
     expect(sheet).not.toContain("--roster-cap");
   });
 
+  /** What the sheet holds under one media query. */
+  const under = (sheet: string, query: string): string =>
+    sheet.split(`@media ${query} {`).slice(1).map((rest) => rest.slice(0, rest.indexOf("\n  }"))).join("\n");
+
+  it("stacks the line over the party box, so that the whole 44 px can be touched", () => {
+    const sheet = sheetOf(title().container);
+    const line = sheet.slice(sheet.indexOf(".landing a.tokens {"), sheet.indexOf("}", sheet.indexOf(".landing a.tokens {")));
+    // The roster is at 20 (the engine's roster.ts).
+    expect(line).toContain("z-index: 21;");
+  });
+
+  it("runs the home panel down to the line in a low window only where the party box is capped to the corner", () => {
+    const sheet = sheetOf(title().container);
+    // As specific as the narrow, short window's rule, which these two override.
+    expect(under(sheet, "(min-width: 481px) and (max-height: 480px)")).toContain(".landing:has(> .games-link) .panel.home { top: 0; padding-top: 0.5rem; padding-bottom: 0; }");
+    expect(under(sheet, "(min-width: 481px) and (max-height: 420px)")).toContain(".landing:has(> .games-link) .panel.home { bottom: calc(36px + env(safe-area-inset-bottom, 0px)); }");
+  });
+
+  it("ends the panels over the party box where it stands under their buttons", () => {
+    const sheet = sheetOf(title().container);
+    expect(under(sheet, "(min-width: 481px) and (max-width: 719px) and (min-height: 421px)")).toContain(
+      ".landing .panel:is(.settings, .credits) { bottom: calc(var(--roster-height, 0px) + 36px + env(safe-area-inset-bottom, 0px)); }",
+    );
+    expect(under(sheet, "(min-width: 481px) and (max-width: 719px) and (min-height: 421px) and (max-height: 729px)")).toContain(
+      ".landing .panel.home { bottom: calc(var(--roster-height, 0px) + 36px + 0.75rem + env(safe-area-inset-bottom, 0px)); padding-bottom: 0; }",
+    );
+  });
+
+  it("starts Credits under the sound button where its list would reach it, and wraps a long file name", () => {
+    const sheet = sheetOf(title().container);
+    expect(under(sheet, "(max-width: 719px) and (max-height: 729px)")).toContain(".landing .panel.credits { top: calc(58px + env(safe-area-inset-top, 0px)); }");
+    // Where they keep left of the party box, they keep right of the sound button too: no height to spare there.
+    expect(under(sheet, "(min-width: 481px) and (max-width: 719px) and (max-height: 420px)")).toContain("left: calc(6.5rem + env(safe-area-inset-left, 0px));");
+    expect(under(sheet, "(min-width: 481px) and (max-width: 567px) and (max-height: 420px)")).toContain("left: 0; top: calc(58px + env(safe-area-inset-top, 0px));");
+    expect(sheet.slice(sheet.indexOf(".landing ul.credits {"), sheet.indexOf("}", sheet.indexOf(".landing ul.credits {")))).toContain("overflow-wrap: anywhere;");
+  });
+
+  it("gives Play alone the extra margin of a low window, so that Join stays level with its field", () => {
+    const sheet = sheetOf(title().container);
+    expect(under(sheet, "(max-height: 480px)")).toContain(".landing .panel.home #create { margin-top: 0.5rem; }");
+    expect(sheet).not.toContain("button:not(.secondary)");
+  });
+
   it("leaves with the title screen: a hike's HUD carries none", () => {
     const { doc, container } = title();
     // The route change into a hike clears the container (shell.ts) before the HUD is built.
