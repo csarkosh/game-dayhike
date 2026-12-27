@@ -209,7 +209,7 @@ describe("joinLobby (follower)", () => {
     lobby.setName("Cassidy");
     expect(s.sent.at(-1)).toEqual({ to: "h", payload: { lobby: "name", name: "Cassidy" } });
     // setRoute is a host verb; a follower calling it is a no-op.
-    lobby.setRoute("/downloads");
+    lobby.setRoute("/settings");
     expect(lobby.state.route).toBe("/credits");
     expect(changes).toHaveLength(2);
   });

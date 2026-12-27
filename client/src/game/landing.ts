@@ -58,13 +58,12 @@ const STYLE = `
      in from the right, and back reverses it. Both are absolutely positioned
      so the swap never shifts layout. */
   /* Each panel scrolls itself. index.html hides the document's overflow, so a
-     viewport too short for the stacked download cards — a phone held sideways
-     at 667x375 — clipped them with nothing to scroll. A panel is exactly one
-     viewport tall (inset: 0 on a full-height parent) and takes the overflow,
-     and the safe keyword keeps the centred layout wherever there is room while
-     falling back to flex-start when there is not, so the top stays reachable
-     rather than scrolled off. (No backticks in here: this is a template
-     literal.) */
+     viewport too short for a panel's content — a phone held sideways — would
+     clip it with nothing to scroll. A panel is exactly one viewport tall
+     (inset: 0 on a full-height parent) and takes the overflow, and the safe
+     keyword keeps the centred layout wherever there is room while falling back
+     to flex-start when there is not, so the top stays reachable rather than
+     scrolled off. (No backticks in here: this is a template literal.) */
   .landing .panel {
     position: absolute; inset: 0;
     display: flex; flex-direction: column; align-items: center;
@@ -73,17 +72,16 @@ const STYLE = `
     transition: opacity 240ms ease-out, transform 240ms ease-out;
   }
   .landing .panel.home { opacity: 1; transform: translateX(0); }
-  .landing.show-downloads .panel.home, .landing.show-credits .panel.home, .landing.show-settings .panel.home {
+  .landing.show-credits .panel.home, .landing.show-settings .panel.home {
     opacity: 0; transform: translateX(-24px); pointer-events: none;
   }
-  .landing .panel.downloads, .landing .panel.credits, .landing .panel.settings {
+  .landing .panel.credits, .landing .panel.settings {
     opacity: 0; transform: translateX(24px); pointer-events: none;
   }
-  .landing.show-downloads .panel.downloads, .landing.show-credits .panel.credits,
-  .landing.show-settings .panel.settings {
+  .landing.show-credits .panel.credits, .landing.show-settings .panel.settings {
     opacity: 1; transform: translateX(0); pointer-events: auto;
   }
-  .landing .panel.downloads h2, .landing .panel.credits h2, .landing .panel.settings h2 {
+  .landing .panel.credits h2, .landing .panel.settings h2 {
     margin: 0; font-size: 1.4rem; letter-spacing: 0.1em; text-transform: uppercase;
   }
   /* The list scrolls, and at 1080p it shows about half of itself. macOS draws
@@ -218,15 +216,10 @@ const STYLE = `
     /* Colour still moves under the pointer; the slab no longer does. */
     .landing button:hover:not(:disabled), .landing button:active:not(:disabled) { transform: none; }
   }
-  .landing a.download, .landing a.update {
+  .landing a.update {
     margin-top: 0.5rem; color: rgba(255, 255, 255, 0.85);
     text-decoration: underline; text-underline-offset: 0.2em;
   }
-  .landing .caption { font-size: 0.8rem; color: rgba(255, 255, 255, 0.45); }
-  .landing .note { max-width: 20rem; margin-top: 0.25rem; }
-  .landing .downloads { display: flex; flex-wrap: wrap; justify-content: center; gap: 2rem; margin-top: 0.75rem; }
-  .landing .card { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; max-width: 20rem; }
-  .landing .icon { width: 2rem; height: 2rem; color: rgba(255, 255, 255, 0.75); }
   .landing form.join { display: flex; gap: 0.5rem; margin-top: 1rem; }
   .landing form.join input {
     width: 24rem; max-width: 70vw; padding: 0.5rem 0.75rem; font: inherit;
@@ -280,7 +273,6 @@ const STYLE = `
   body .roster li .mark { flex: none; }
   .landing .waiting { color: rgba(255, 255, 255, 0.62); margin-top: 1.25rem; }
   .landing .notice { color: #dbe2e2; margin-top: 1rem; }
-  .landing .empty { color: rgba(255, 255, 255, 0.45); }
   /* Phone widths: the title, copy and buttons scale to a 400 px screen with
      16 px gutters and nothing wider than the viewport. */
   @media (max-width: 480px) {
@@ -305,7 +297,6 @@ const STYLE = `
   }
 `;
 
-import type { Platform } from "@csarkosh/engine/net/desktopRelease";
 import { renderCredits } from "@csarkosh/engine/game/credits";
 import { creditsEntries } from "./hikeCredits.js";
 import { landingPanelFocus, type LandingPanel, type LandingView } from "./landingModel.js";
@@ -325,32 +316,6 @@ export type LandingHandle = {
 };
 
 /**
- * The platform marks, as inline SVG. Drawn here rather than fetched: the site
- * runs under a CSP, and a card whose glyph silently fails to load is worse
- * than no glyph at all.
- */
-const SVG = "http://www.w3.org/2000/svg";
-const GLYPH_PATHS: Record<Platform, string> = {
-  // A simplified apple silhouette (leaf + body), 24x24 viewBox.
-  "darwin-arm64":
-    "M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.9-3-.8-1.5 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.8 3-.8s1.8.8 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.5-1-2.5-3.7zM14.1 5.8c.6-.8 1.1-1.9 1-3-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.9 1 .1 2.1-.5 2.7-1.3z",
-  // Four panes, 24x24 viewBox.
-  "win32-x64": "M3 5.5l7.5-1v7H3v-6zm8.5-1.2L21 3v8.5h-9.5v-7.2zM3 12.5h7.5v7L3 18.5v-6zm8.5 0H21V21l-9.5-1.3v-7.2z",
-};
-
-function glyph(platform: Platform): SVGSVGElement {
-  const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  svg.classList.add("icon");
-  const path = document.createElementNS(SVG, "path");
-  path.setAttribute("d", GLYPH_PATHS[platform]);
-  path.setAttribute("fill", "currentColor");
-  svg.append(path);
-  return svg;
-}
-
-/**
  * Built with DOM APIs rather than innerHTML on purpose. The view carries
  * server-supplied text (disconnect reasons, error codes), and bucket-supplied
  * text (a release version), and textContent makes injection structurally
@@ -367,15 +332,12 @@ export function renderLanding(
   handlers: {
     onCreate(): void;
     onJoin(text: string): void;
-    onDownloads(): void;
     onSettings(): void;
     /** A choice picked on the Settings panel: kept at once, for the hike Play starts. */
     onChooseTier(choice: TierChoice): void;
     onChooseMode(mode: string): void;
     onCredits(): void;
     onBack(): void;
-    /** A download link followed: the browser carries the file off, the page stays. */
-    onDownload?(platform: Platform): void;
   },
   panel: LandingPanel = "home",
 ): LandingHandle {
@@ -412,21 +374,6 @@ export function renderLanding(
   credits.className = "panel credits";
   renderCredits(credits, creditsEntries(), handlers.onBack);
 
-  // The downloads panel's body is repainted with the view (latest.json lands
-  // after the page is up), but the panel itself exists from the start so the
-  // class toggle animates rather than pops.
-  const downloads = document.createElement("div");
-  downloads.className = "panel downloads";
-  const downloadsHeading = document.createElement("h2");
-  downloadsHeading.textContent = "Downloads";
-  const downloadsBody = document.createElement("div");
-  downloadsBody.style.display = "contents";
-  const downloadsBack = document.createElement("button");
-  downloadsBack.type = "button";
-  downloadsBack.textContent = "Back";
-  downloadsBack.addEventListener("click", handlers.onBack);
-  downloads.append(downloadsHeading, downloadsBody, downloadsBack);
-
   // The Settings panel, painted by the shared Settings screen and repainted
   // with the view: Auto's pick lands once the GPU's signals are in.
   const settings = document.createElement("div");
@@ -438,7 +385,7 @@ export function renderLanding(
   });
 
   // Last, so it paints over the panels it sits on and is the last tab stop.
-  root.append(home, downloads, settings, credits, tokensLink(HIKE_TOKENS_URL));
+  root.append(home, settings, credits, tokensLink(HIKE_TOKENS_URL));
   // How the Settings button was last pressed, taken once by the panel's
   // opening: the panel is reached otherwise too (the browser's Forward), and
   // with no press to go by it opens as for a pointer.
@@ -448,17 +395,15 @@ export function renderLanding(
     settingsOpener = "pointer";
     return how;
   };
-  const panels: Record<LandingPanel, HTMLElement> = { home, downloads, settings, credits };
+  const panels: Record<LandingPanel, HTMLElement> = { home, settings, credits };
   /** Where focus lands inside each panel as it opens. */
   const into: Record<LandingPanel, () => HTMLElement | null> = {
     home: () => null,
-    downloads: () => downloads.querySelector<HTMLElement>("a.download") ?? downloadsBack,
     settings: () => settingsUi.entry(takeSettingsOpener()),
     credits: () => credits.querySelector<HTMLElement>("ul.credits"),
   };
   let showing: LandingPanel | null = null;
   function showPanel(next: LandingPanel): void {
-    root.classList.toggle("show-downloads", next === "downloads");
     root.classList.toggle("show-settings", next === "settings");
     root.classList.toggle("show-credits", next === "credits");
     const moved = landingPanelFocus(showing, next);
@@ -524,15 +469,7 @@ export function renderLanding(
     }
 
     // Beneath the primary action — Play on the web, the join form on desktop.
-    // The intended ordering: Play → Downloads → Settings → Credits.
-    if (v.downloadsPage !== undefined) {
-      const downloadsButton = document.createElement("button");
-      downloadsButton.type = "button";
-      downloadsButton.className = "secondary downloads";
-      downloadsButton.textContent = v.downloadsPage.label;
-      downloadsButton.addEventListener("click", handlers.onDownloads);
-      parts.push(downloadsButton);
-    }
+    // The intended ordering: Play → Settings → Credits.
     const settingsButton = document.createElement("button");
     settingsButton.type = "button";
     settingsButton.className = "secondary settings";
@@ -568,44 +505,6 @@ export function renderLanding(
 
     dynamic.replaceChildren(...parts);
 
-    // The downloads panel body: the cards, or the one-line reason there are none.
-    const body: Node[] = [];
-    if (v.downloadsPage !== undefined) {
-      if (v.downloadsPage.empty !== undefined) {
-        const empty = document.createElement("p");
-        empty.className = "empty";
-        empty.textContent = v.downloadsPage.empty;
-        body.push(empty);
-      } else {
-        const row = document.createElement("div");
-        row.className = "downloads";
-        for (const d of v.downloadsPage.cards) {
-          const card = document.createElement("div");
-          card.className = "card";
-          card.append(glyph(d.platform));
-          // target=_blank: on the web the browser downloads it in a new tab; in
-          // the shell (where this never renders) window.open goes to the system
-          // browser. rel=noreferrer for the usual reasons.
-          const link = document.createElement("a");
-          link.className = "download";
-          link.href = d.url;
-          link.target = "_blank";
-          link.rel = "noreferrer";
-          link.textContent = d.label;
-          link.addEventListener("click", () => handlers.onDownload?.(d.platform));
-          const caption = document.createElement("p");
-          caption.className = "caption";
-          caption.textContent = d.caption;
-          const note = document.createElement("p");
-          note.className = "caption note";
-          note.textContent = d.note;
-          card.append(link, caption, note);
-          row.append(card);
-        }
-        body.push(row);
-      }
-    }
-    downloadsBody.replaceChildren(...body);
     settingsUi.setView(v.settingsPage);
   }
 

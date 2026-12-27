@@ -494,7 +494,7 @@ describe("the title screen's Settings panel", () => {
     const noop = () => {};
     const view = landingModel({ desktop: false, host: "darwin-arm64", latest: null, quality: { choice: "medium", auto: null, override: null, stored: true, modes: HIKE_MODES } });
     const page = renderLanding(asHtml(container), view, {
-      onCreate: noop, onJoin: noop, onDownloads: noop, onCredits: noop, onBack: noop,
+      onCreate: noop, onJoin: noop, onCredits: noop, onBack: noop,
       onSettings: () => page.setPanel("settings"),
       onChooseTier: (c) => kept.push(c),
       onChooseMode: noop,

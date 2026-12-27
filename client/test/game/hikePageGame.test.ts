@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "../../src/game/dayhikeAssets.js";
 import "../../src/sim/passes/index.js";
 import { parseLevel } from "@csarkosh/engine/sim/level";
@@ -11,6 +11,8 @@ import { PROTOCOL_VERSION } from "../../src/net/protocol.js";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { sourceText } from "../helpers/source.js";
+import type { LandingShell, PageHost } from "@csarkosh/engine/game/pageGame";
+import { asHtml, installStandInDom } from "@csarkosh/engine/testing/standInDom";
 
 /**
  * The page's shell (`shell.ts`: the routes, the lobby, the start of a session) is handed the game as
@@ -50,6 +52,43 @@ describe("Day Hike as the page's shell is handed it", () => {
   it("keeps a mode only where it is one of the hike's", () => {
     expect(sourceText("hikePage.ts")).toMatch(/saveMode: \(mode: string\): void => \{\n\s+if \(isGameMode\(mode\)\) saveMode\(mode\);\n\s+\},/);
   });
+});
+
+describe("the downloads route, an address the title has no page of its own for", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** The landing page as the shell has it shown at `/downloads`, with no film, the title's loop held. */
+  function shownAtDownloads(desktop: boolean) {
+    const doc = installStandInDom();
+    vi.stubGlobal("location", { search: "?intro=off" });
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    const container = doc.createElement("div");
+    doc.body.append(container);
+    const host = {
+      desktop, host: "darwin-arm64", appVersion: desktop ? "1.2.0" : undefined, latest: null, latestReady: Promise.resolve(),
+      lobby: null, touch: false, launching: false,
+      currentChoice: () => "auto", autoSummary: () => null, choiceStored: () => true, choiceNotice: null,
+    } as unknown as PageHost;
+    const noop = () => {};
+    const shell: LandingShell = { play: noop, join: () => true, toPanel: noop, chooseTier: noop, back: noop };
+    const page = HIKE_PAGE.side(host);
+    page.showLanding(asHtml(container) as HTMLDivElement, { kind: "downloads" }, shell);
+    /** The panels a player can reach: every other one is inert. */
+    const reachable = () =>
+      container.descendants().filter((el) => el.classList.contains("panel") && !el.inert).map((el) => el.className);
+    return { page, reachable };
+  }
+
+  for (const [where, desktop] of [["on the web", false], ["in the desktop app", true]] as const) {
+    it(`shows the title ${where}, on a direct visit and on a move from another panel`, () => {
+      const { page, reachable } = shownAtDownloads(desktop);
+      expect(reachable()).toEqual(["panel home"]);
+      page.showPanel({ kind: "settings" });
+      expect(reachable()).toEqual(["panel settings"]);
+      page.showPanel({ kind: "downloads" });
+      expect(reachable()).toEqual(["panel home"]);
+    });
+  }
 });
 
 describe("the page's shell", () => {

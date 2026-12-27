@@ -425,10 +425,11 @@ async function verify() {
   if (hosted.status === 200 && hostedHtml.includes('<script')) pass(`the admin page is up at ${ADMIN_HOST_PAGE}`);
   else console.log(`  · ${ADMIN_HOST_PAGE} answered ${hosted.status}: the host is published from the csarko.sh repository (admin/deploy.sh)`);
 
-  // 7. The desktop release the landing page will advertise exists and is
-  // whole: latest.json parses, names the version the repo believes is
-  // current, and every build it points at — the dmg and the Windows
-  // installer — is really there at the stated size.
+  // 7. The desktop release the game points players at (the page for browsers
+  // that cannot run it, and the app's update line) exists and is whole:
+  // latest.json parses, names the version the repo believes is current, and
+  // every build it points at — the dmg and the Windows installer — is really
+  // there at the stated size.
   //
   // The web gate must not depend on the desktop release order forever: the
   // very first `deploy:verify` run has to pass before any desktop release has
@@ -466,7 +467,7 @@ async function verify() {
         );
       }
       // From the first Windows release on, a Mac-only latest.json is a
-      // regression: half the download page would advertise nothing.
+      // regression: a Windows visitor would be offered no build.
       check('win32-x64' in latest.platforms, 'latest.json advertises a Windows build', 'no win32-x64 entry');
     }
   }

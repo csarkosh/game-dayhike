@@ -1,17 +1,12 @@
-import { isNewer, PLATFORMS, type DesktopRelease, type Platform } from "@csarkosh/engine/net/desktopRelease";
+import { isNewer, type DesktopRelease, type Platform } from "@csarkosh/engine/net/desktopRelease";
 import { HIKE_MODES } from "./gameMode.js";
-import { downloadCard, type DownloadCard } from "@csarkosh/engine/game/downloadCard";
 import { settingsModel, type SettingsInput, type SettingsView } from "@csarkosh/engine/game/settings";
 
-export const DOWNLOADS_UNAVAILABLE = "Downloads are not available right now.";
 export const WAITING_FOR_HOST = "Waiting for the host…";
-
-/** A phone cannot install either desktop build; say so instead of offering them. */
-export const TOUCH_DOWNLOADS_NOTE = "Day Hike is a desktop download; play in the browser here.";
 
 export type LandingInput = {
   desktop: boolean;
-  /** Which build this machine runs (or would): orders the cards, picks the update. */
+  /** Which build this machine runs, or would: picks the desktop app's update. */
   host: Platform | "other";
   /** The desktop app's own version, read from its user agent; undefined on the web. */
   appVersion?: string;
@@ -22,8 +17,6 @@ export type LandingInput = {
   /** In a lobby someone else hosts. Followers do not start games or join
    * other lobbies; the host's navigation carries them. */
   follower?: boolean;
-  /** A touch device: the download cards make no sense here. */
-  touch?: boolean;
   /** Play was pressed and the world is about to build: the button says so
    * and takes no second press. */
   launching?: boolean;
@@ -36,9 +29,9 @@ export type LandingInput = {
 };
 
 /** Which panel is showing. The route decides; see shell.ts. */
-export type LandingPanel = "home" | "downloads" | "settings" | "credits";
+export type LandingPanel = "home" | "settings" | "credits";
 
-const LANDING_PANELS: readonly LandingPanel[] = ["home", "downloads", "settings", "credits"];
+const LANDING_PANELS: readonly LandingPanel[] = ["home", "settings", "credits"];
 
 /**
  * What moving between panels does to the keyboard, as data. Every panel but
@@ -65,10 +58,6 @@ export type LandingView = {
    * more and a button that changed nothing reads as a missed tap. */
   play?: { label: string; busy?: boolean };
   waiting?: string;
-  /** The Downloads panel's content. Absent on the desktop shell: an app does
-   * not download itself, and the update link on the home panel covers the
-   * one thing it might want. */
-  downloadsPage?: { label: string; cards: DownloadCard[]; empty?: string };
   /** Always present: the CC-BY assets' credit has to be reachable from every
    * build, web and desktop alike, so this is not conditional on anything. */
   credits: { label: string };
@@ -85,8 +74,8 @@ export type LandingView = {
 
 /**
  * What the landing page shows, as data. The client has no DOM tests, so every
- * decision — which cards, in what order, banner or not — is made here where
- * vitest can reach it, and `renderLanding` only paints the result.
+ * decision — Play or the waiting line, the join form, the update link — is made
+ * here where vitest can reach it, and `renderLanding` only paints the result.
  */
 export function landingModel(input: LandingInput): LandingView {
   const quality = input.quality ?? { choice: "auto", auto: null, override: null, stored: true, modes: HIKE_MODES };
@@ -99,25 +88,7 @@ export function landingModel(input: LandingInput): LandingView {
   if (input.follower) view.waiting = WAITING_FOR_HOST;
   else view.play = input.launching ? { label: "Loading…", busy: true } : { label: "Play" };
 
-  if (!input.desktop) {
-    const cards: DownloadCard[] = [];
-    if (input.latest) {
-      // The visitor's own platform leads; the rest keep PLATFORMS' order. A
-      // stable sort makes that one comparison enough.
-      const order = [...PLATFORMS].sort((a, b) => Number(b === input.host) - Number(a === input.host));
-      for (const platform of order) {
-        const card = downloadCard(input.latest, platform);
-        if (card !== null) cards.push(card);
-      }
-    }
-    if (input.touch) {
-      view.downloadsPage = { label: "Downloads", cards: [], empty: TOUCH_DOWNLOADS_NOTE };
-      return view;
-    }
-    view.downloadsPage = { label: "Downloads", cards };
-    if (cards.length === 0) view.downloadsPage.empty = DOWNLOADS_UNAVAILABLE;
-    return view;
-  }
+  if (!input.desktop) return view;
 
   if (!input.follower) view.join = { placeholder: "Paste an invite link or lobby id", error: input.joinError };
   if (input.appVersion) view.versionLabel = `v${input.appVersion}`;

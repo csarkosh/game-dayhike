@@ -186,7 +186,6 @@ export function createHikePage(h: PageHost): PageSide {
       appVersion: h.appVersion,
       latest: h.latest,
       follower: h.lobby !== null && h.lobby.state.role === "client",
-      touch: h.touch,
       launching: h.launching,
       quality: {
         choice: h.currentChoice(),
@@ -207,10 +206,7 @@ export function createHikePage(h: PageHost): PageSide {
   }
 
   function panelFor(route: Route): LandingPanel {
-    // The shell has no downloads panel to show — an app does not download
-    // itself, so landingModel omits the content — and a direct /downloads there
-    // would slide in an empty page. Home is what that route means on desktop.
-    if (route.kind === "downloads") return h.desktop ? "home" : "downloads";
+    // Every other route is the title, the engine's /downloads among them.
     if (route.kind === "credits") return "credits";
     if (route.kind === "settings") return "settings";
     return "home";
@@ -293,8 +289,6 @@ export function createHikePage(h: PageHost): PageSide {
             );
           }
         },
-        onDownloads: () => shell.toPanel("downloads"),
-        onDownload: (platform) => h.telemetry.event("download", { platform }),
         onSettings: () => shell.toPanel("settings"),
         onChooseTier: (choice) => {
           shell.chooseTier(choice);

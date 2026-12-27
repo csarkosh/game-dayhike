@@ -23,7 +23,7 @@ describe("the title screen's Buy me tokens line", () => {
     const noop = () => {};
     const view = landingModel({ desktop: false, host: "darwin-arm64", latest: null, quality: { choice: "auto", auto: null, override: null, stored: true, modes: HIKE_MODES } });
     const page = renderLanding(asHtml(container), view, {
-      onCreate: noop, onJoin: noop, onDownloads: noop, onSettings: noop, onChooseTier: noop,
+      onCreate: noop, onJoin: noop, onSettings: noop, onChooseTier: noop,
       onChooseMode: noop, onCredits: noop, onBack: noop,
     });
     return { doc, container, page };
