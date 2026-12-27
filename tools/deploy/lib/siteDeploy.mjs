@@ -1,10 +1,10 @@
 // The engine's site tool (`@csarkosh/engine`, `tools/site/deploy.mjs`) is how this
 // repository publishes: the site is shared with other games, and a Firebase deploy
 // would replace them all. This is its argument list, pure, for the production deploy
-// and the preview channels. This repository owns the game's path and the site's
-// root, so the rules file (`site.rules.json`) holds both and the root folder is
-// always given.
-import { SITE_ROOT_DIR, siteDirFor } from './site.mjs';
+// and the preview channels. This repository owns the game's path alone (the site's
+// root is csarko.sh's repository's), so the rules file (`site.rules.json`) holds
+// only that path's rules and no root folder is given.
+import { siteDirFor } from './site.mjs';
 
 export const SITE_TOOL = 'node_modules/@csarkosh/engine/tools/site/deploy.mjs';
 export const SITE_RULES = 'tools/deploy/site.rules.json';
@@ -21,7 +21,6 @@ export function siteDeployArgs({ project, site, sitePath, channel, expiresDays, 
     '--site', site,
     '--path', sitePath,
     '--dir', siteDirFor(sitePath),
-    '--root-dir', SITE_ROOT_DIR,
     '--rules', SITE_RULES,
   ];
   if (channel !== undefined) args.push('--channel', channel, '--expires', String(expiresDays));

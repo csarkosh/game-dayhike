@@ -35,8 +35,8 @@ const site = tfOutput('hosting_site_id');
 console.log(`→ channel   ${args.name} (expires in ${args.days} days) on ${project}`);
 
 buildClient();
-const sitePath = assembleSite({ siteUrl: tfOutput('site_url'), legacyHost: tfOutput('legacy_domain_name') });
-console.log(`→ site dirs site${sitePath} and site/root`);
+const sitePath = assembleSite({ siteUrl: tfOutput('site_url') });
+console.log(`→ site dir  site${sitePath}`);
 
 const deployArgs = siteDeployArgs({ project, site, sitePath, channel: args.name, expiresDays: args.days, dryRun: args.dryRun });
 

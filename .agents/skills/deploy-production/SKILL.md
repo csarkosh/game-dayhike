@@ -9,7 +9,7 @@ The game is live at **https://games.csarko.sh/dayhike**. Two independent things 
 
 | Piece | Where | What ships it |
 | --- | --- | --- |
-| Client (`client/dist`) | Firebase Hosting, free CDN: a site shared with other games, of which this repository owns `/dayhike` and the site's root | `npm run deploy:client` (the engine's `tools/site`; never `firebase deploy`) |
+| Client (`client/dist`) | Firebase Hosting, free CDN: a site shared with other games, of which this repository owns `/dayhike` alone | `npm run deploy:client` (the engine's `tools/site`; never `firebase deploy`) |
 | Signaling server (`server/`: the engine's server, `@csarkosh/engine-server`, from the release `server/package.json` names) | Cloud Run `fps-signaling`, `us-west1`, scales from zero; rooms in Firestore | `npm run deploy:server` |
 | Telemetry service (the same image, `ROLE=telemetry`), with the admin routes | Cloud Run `fps-telemetry`, `us-west1`, scales from zero | `npm run deploy:server` (both services, one image) |
 | The admin page (`client/admin/`, `client/src/admin/`) | The shared admin host, `https://admin.csarko.sh/game-dayhike/`, published by the csarko.sh repository's `admin/deploy.sh` from the bundle this repo uploads to `gs://fps-csarko-downloads/admin/latest/` | `npm run deploy:admin` (builds `client/dist-admin/` with `vite.admin.config.ts`, uploads it, then runs `~/Projects/csarko.sh/admin/deploy.sh` when it is there, or names it) |
@@ -29,12 +29,13 @@ thing standing between a mistake and production.**
 ## The domain move (2026-09)
 
 The site is `games.csarko.sh` with the game under `/dayhike`; `game.csarko.sh` is a
-second custom domain on the same Firebase site and serves only the redirect page that
-`tools/deploy/client.mjs` writes to the site root. The root itself, `games.csarko.sh/`,
-is a 301 to the list of games at `https://csarko.sh/games` (the `redirects` of `tools/deploy/site.rules.json`,
-2026-10-08); every other path outside `/dayhike` gets the redirect page, which sends
-`game.csarko.sh` links on to the game and anything else to that list. Both domains are Terraform-managed
-(`module.gcp_hosting` has `this` and `legacy`; `module.aws_dns` and `module.aws_dns_legacy`).
+second custom domain on the same Firebase site. The site's root (the front page at
+`games.csarko.sh/`, the page for unknown addresses, which still sends old Day Hike links on
+to the game, favicon and `robots.txt`) belongs to csarko.sh's repository (`fronts/` there),
+and a deploy from here publishes `/dayhike` and nothing else. **Merge `origin/main` before
+deploying from an older branch: an older deploy puts the old forward back over the front
+page.** Both domains are Terraform-managed (`module.gcp_hosting` has `this` and `legacy`;
+`module.aws_dns` and `module.aws_dns_legacy`).
 
 Adding a custom domain is a two-step apply: the certificate cannot issue until the CNAME
 exists, and the CNAME target is an output of the domain. `wait_dns_verification = false`
@@ -74,18 +75,18 @@ rebuilt. What is *not* legitimate is assuming which changed. Check the diff.
 site is shared (Cape Sorrow is served from it at `/capesorrow`, deployed from its own
 repository), and `firebase deploy` replaces the whole site, so **nobody runs it on this
 site**. `deploy:client` builds the client, lays out `site/dayhike/` (the build, no source
-maps) and `site/root/` (the redirect page and the favicon), stores the source maps in the
-bucket, and runs `node_modules/@csarkosh/engine/tools/site/deploy.mjs` with `--project`,
-`--site`, `--path /dayhike`, `--dir site/dayhike`, `--root-dir site/root`, `--rules
-tools/deploy/site.rules.json` and `--message "dayhike <build tag>"`. The tool clones the live
-version on the server, drops what this deploy owns (the files and rules of `/dayhike` and of
-the root), adds the new ones, and checks the result before it releases: if any other game's
-file would change, it deletes the new version and releases nothing. **Two games deploying at
-once:** if the other game's deploy released while this one ran, the tool says "the site changed
-while this deploy ran; run it again", and the later deploy is simply run again (it then builds
-on what the other released). Nothing is half-released either way. The rules (the redirects, the
-rewrites, the headers, the root's `/` and `**` among them) are `tools/deploy/site.rules.json`,
-and a rule taken out of that file is taken off the site at the next deploy.
+maps), stores the source maps in the bucket, and runs
+`node_modules/@csarkosh/engine/tools/site/deploy.mjs` with `--project`, `--site`,
+`--path /dayhike`, `--dir site/dayhike`, `--rules tools/deploy/site.rules.json` and
+`--message "dayhike <build tag>"`. The tool clones the live version on the server, drops what
+this deploy owns (the files and rules of `/dayhike`), adds the new ones, and checks the result
+before it releases: if any file of another game or of the root would change, it deletes the
+new version and releases nothing. **Two games deploying at once:** if the other game's deploy
+released while this one ran, the tool says "the site changed while this deploy ran; run it
+again", and the later deploy is simply run again (it then builds on what the other released).
+Nothing is half-released either way. The rules (the redirects, the rewrite, the headers) are
+`tools/deploy/site.rules.json`, and a rule taken out of that file is taken off the site at the
+next deploy.
 
 **3. Verify is not optional.** A client change can break production without any test
 failing: nothing in the suite draws a frame or loads a real bundle. `deploy:verify` catches
@@ -96,7 +97,7 @@ a signaling server that answers HTTP but refuses a real WebSocket join.
 
 The scripts read eleven values describing production: project, the two Cloud Run
 services and their URLs, the telemetry dataset, Artifact Registry path, Firebase site,
-public site URL, `legacy_domain_name`, and the downloads bucket and its URL.
+public site URL, and the downloads bucket and its URL.
 
 They come from `tools/deploy/production.json`, which is **committed**, with Terraform
 outputs taking precedence when its state is reachable. This matters for concurrent
@@ -203,13 +204,20 @@ is one deploy away from undoing the rollback.
 
 The client is rolled back by deploying the older commit again: check it out (a worktree
 of that commit, or `git checkout <good-sha> -- .`) and run `npm run deploy:client`. Only
-`/dayhike` and the site's root change; the other game is untouched. Slower than the console,
-and it leaves the working tree and the deployed bytes agreeing with each other.
+`/dayhike` changes; the other games and the root are untouched. A commit from before the root
+moved to csarko.sh's repository (2026-12-27) publishes its old root files and rules over the front
+page, so for one that old take today's deploy tool first: `git fetch origin`, then
+`git checkout origin/main -- tools/deploy`.
+Slower than the console, and it leaves the working tree and the deployed bytes agreeing with each
+other.
 
 **The Firebase console's Rollback rolls back EVERY game on the site**, not only this one: the
 site's whole release goes back to an earlier version, and Cape Sorrow with it. It is for an
 emergency only (the site is broken right now), and after it the other game must be redeployed
-from its own repository, and this one too if what you rolled back to is not what you want.
+from its own repository, and this one too if what you rolled back to is not what you want. **Never to a version from before
+2026-12-27** while `https://csarko.sh/games` leads to the front page: that version has no front page
+and forwards to `csarko.sh/games`, so a visitor would go round in a circle. The `deploy` skill of
+csarko.sh's repository says what to put back first.
 There is no CLI rollback (no `firebase hosting:rollback`), and `firebase hosting:disable`
 takes the whole site, every game, down to a placeholder: never, for this.
 

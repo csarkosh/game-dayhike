@@ -11,18 +11,18 @@ const { mergeConfig } = await engineLib("config.mjs");
 const { ownsRule } = await engineLib("owns.mjs");
 
 const RULES_FILE = resolve(import.meta.dirname, "../site.rules.json");
-const OWNER = { path: "/dayhike", root: true };
+// The root is csarko.sh's repository's: this deploy owns the game's path alone.
+const OWNER = { path: "/dayhike", root: false };
 
 describe("siteDeployArgs", () => {
   const base = { project: "fps-csarko", site: "fps-csarko", sitePath: "/dayhike" };
-  it("is the engine's tool for the live site: the path, its folder, the root's folder, the rules, the message", () => {
+  it("is the engine's tool for the live site: the path, its folder, the rules, the message, and no folder for the root", () => {
     expect(siteDeployArgs({ ...base, message: "dayhike abc1234" })).toEqual([
       "node_modules/@csarkosh/engine/tools/site/deploy.mjs",
       "--project", "fps-csarko",
       "--site", "fps-csarko",
       "--path", "/dayhike",
       "--dir", "site/dayhike",
-      "--root-dir", "site/root",
       "--rules", "tools/deploy/site.rules.json",
       "--message", "dayhike abc1234",
     ]);
@@ -41,12 +41,12 @@ describe("siteDeployArgs", () => {
 });
 
 describe("site.rules.json", () => {
-  it("parses, and holds the three redirects, two rewrites and two headers the site had, and the hints' headers", () => {
+  it("parses, and holds the admin page's two redirects, the game's rewrite and its two headers", () => {
     const rules = JSON.parse(readFileSync(RULES_FILE, "utf8"));
     expect(Object.keys(rules).sort()).toEqual(["headers", "redirects", "rewrites"]);
-    expect(rules.redirects).toHaveLength(3);
-    expect(rules.rewrites).toHaveLength(2);
-    expect(rules.headers).toHaveLength(3);
+    expect(rules.redirects).toHaveLength(2);
+    expect(rules.rewrites).toHaveLength(1);
+    expect(rules.headers).toHaveLength(2);
   });
 
   // The page's beacon goes to csarko.sh's collector, another origin, so Chrome sends it the network
@@ -60,62 +60,77 @@ describe("site.rules.json", () => {
     for (const hint of asked) expect(value("Permissions-Policy")).toContain(`ch-${hint.toLowerCase()}=(self "https://csarko.sh")`);
   });
 
-  it("is accepted by the engine's reader for the owner of /dayhike and the root, and not without the root", () => {
+  it("is accepted by the engine's reader for the owner of /dayhike without the root, and for no other game", () => {
     const loaded = loadRules(RULES_FILE, OWNER);
     for (const list of ["redirects", "rewrites", "headers"]) for (const rule of loaded[list]) expect(ownsRule(OWNER, rule)).toBe(true);
-    expect(() => loadRules(RULES_FILE, { path: "/dayhike", root: false })).toThrow(/root/);
-    expect(() => loadRules(RULES_FILE, { path: "/capesorrow", root: true })).toThrow(/not of \/capesorrow/);
+    expect(() => loadRules(RULES_FILE, { path: "/capesorrow", root: false })).toThrow(/not of \/capesorrow/);
   });
 
-  // The site's live config as it is before this change, in the API's form.
-  const LIVE = {
+  // What the root's owner publishes (csarko.sh's repository, `fronts/site.rules.json`), in the API's form.
+  // Only the headers this file's tests read are spelled out.
+  const ROOT = {
+    rewrites: [{ glob: "**", path: "/stray.html" }],
     headers: [
       { glob: "**", headers: { "Cache-Control": "no-cache" } },
-      { glob: "/dayhike/assets/**", headers: { "Cache-Control": "public, max-age=31536000, immutable" } },
-    ],
-    redirects: [
-      { glob: "/", statusCode: 301, location: "https://csarko.sh/games" },
-      { glob: "/dayhike/admin", statusCode: 301, location: "https://admin.csarko.sh/game-dayhike/" },
-      { glob: "/dayhike/admin/**", statusCode: 301, location: "https://admin.csarko.sh/game-dayhike/" },
-    ],
-    rewrites: [
-      { glob: "/dayhike/**", path: "/dayhike/index.html" },
-      { glob: "**", path: "/index.html" },
+      { glob: "/", headers: { "Cache-Control": "no-cache", "X-Frame-Options": "DENY" } },
+      { glob: "/home/**", headers: { "Cache-Control": "no-cache", "X-Frame-Options": "DENY" } },
+      { glob: "/home/assets/**", headers: { "Cache-Control": "public, max-age=31536000, immutable" } },
     ],
   };
+  const CAPE = {
+    rewrites: [{ glob: "/capesorrow/**", path: "/capesorrow/index.html" }],
+    headers: [{ glob: "/capesorrow/assets/**", headers: { "Cache-Control": "public, max-age=31536000, immutable" } }],
+  };
+  const ADMIN = [
+    { glob: "/dayhike/admin", statusCode: 301, location: "https://admin.csarko.sh/game-dayhike/" },
+    { glob: "/dayhike/admin/**", statusCode: 301, location: "https://admin.csarko.sh/game-dayhike/" },
+  ];
+  const ASSETS = { glob: "/dayhike/assets/**", headers: { "Cache-Control": "public, max-age=31536000, immutable" } };
+  const GAME = { glob: "/dayhike/**", path: "/dayhike/index.html" };
 
-  it("merged into the present live config gives the same seven rules back (redirects: the path's two, then the root's), and the hints' headers after them", () => {
-    const merged = mergeConfig(LIVE, loadRules(RULES_FILE, OWNER), OWNER);
-    expect(merged.headers.slice(0, 2)).toEqual(LIVE.headers);
-    expect(merged.headers[2].glob).toBe("/dayhike/**");
-    expect(Object.keys(merged.headers[2].headers).sort()).toEqual(["Accept-CH", "Permissions-Policy"]);
-    expect(merged.headers).toHaveLength(3);
-    expect(merged.rewrites).toEqual(LIVE.rewrites);
-    // The paths' rules come before the root's: `/` moves from first to last, the redirects' only difference from live.
-    expect(merged.redirects).toEqual([LIVE.redirects[1], LIVE.redirects[2], LIVE.redirects[0]]);
-    expect(merged.headers.length + merged.rewrites.length + merged.redirects.length).toBe(8);
-    // Deploying the same rules twice gives the same config.
-    expect(mergeConfig(merged, loadRules(RULES_FILE, OWNER), OWNER)).toEqual(merged);
+  // The live config once the root is csarko.sh's, with another game beside this one.
+  const NEW_LIVE = {
+    redirects: ADMIN,
+    rewrites: [CAPE.rewrites[0], GAME, ROOT.rewrites[0]],
+    headers: [ROOT.headers[0], ROOT.headers[1], ROOT.headers[2], ROOT.headers[3], CAPE.headers[0], ASSETS],
+  };
+  // The live config as it is today, where the root is still this game's old forward.
+  const OLD_LIVE = {
+    redirects: [{ glob: "/", statusCode: 301, location: "https://csarko.sh/games" }, ...ADMIN],
+    rewrites: [GAME, { glob: "**", path: "/index.html" }],
+    headers: [{ glob: "**", headers: { "Cache-Control": "no-cache" } }, ASSETS],
+  };
+  const deploy = (live) => mergeConfig(live, loadRules(RULES_FILE, OWNER), OWNER);
+  const others = (config) =>
+    Object.fromEntries(["redirects", "rewrites", "headers"].map((list) => [list, (config[list] ?? []).filter((r) => !r.glob.startsWith("/dayhike"))]));
+
+  it("leaves every rule of the root and of another game as it was, and adds no redirect at /", () => {
+    const merged = deploy(NEW_LIVE);
+    expect(others(merged)).toEqual(others(NEW_LIVE));
+    expect(merged.redirects.map((r) => r.glob)).not.toContain("/");
+    expect(merged.rewrites).toEqual(NEW_LIVE.rewrites);
+    expect(merged.headers.map((r) => r.glob)).toEqual(["**", "/", "/home/**", "/home/assets/**", "/capesorrow/assets/**", "/dayhike/assets/**", "/dayhike/**"]);
   });
 
-  it("leaves a second game's rules in place, with the catch-all rewrite last", () => {
-    const cape = {
-      rewrites: [{ glob: "/capesorrow/**", path: "/capesorrow/index.html" }],
-      headers: [{ glob: "/capesorrow/assets/**", headers: { "Cache-Control": "public, max-age=31536000, immutable" } }],
-    };
-    const live = {
-      ...LIVE,
-      rewrites: [LIVE.rewrites[0], cape.rewrites[0], LIVE.rewrites[1]],
-      headers: [...LIVE.headers, cape.headers[0]],
-    };
-    const merged = mergeConfig(live, loadRules(RULES_FILE, OWNER), OWNER);
-    expect(merged.rewrites).toContainEqual(cape.rewrites[0]);
-    expect(merged.headers).toContainEqual(cape.headers[0]);
-    // Kept rules first, then Day Hike's own in the file's order: the other game's, Day Hike's, the catch-all.
-    expect(merged.rewrites).toEqual([cape.rewrites[0], LIVE.rewrites[0], LIVE.rewrites[1]]);
-    expect(merged.rewrites.at(-1)).toEqual({ glob: "**", path: "/index.html" });
-    // A path's header comes after the root's `**`, so it overrides it; Day Hike's two in the file's order.
-    expect(merged.headers.slice(0, 3)).toEqual([LIVE.headers[0], cape.headers[0], LIVE.headers[1]]);
-    expect(merged.headers.map((r) => r.glob)).toEqual(["**", "/capesorrow/assets/**", "/dayhike/assets/**", "/dayhike/**"]);
+  it("merged into today's live config leaves the old root rules alone too", () => {
+    const merged = deploy(OLD_LIVE);
+    expect(others(merged)).toEqual(others(OLD_LIVE));
+    expect(merged.redirects).toEqual([...ADMIN, OLD_LIVE.redirects[0]]);
+    expect(merged.rewrites).toEqual(OLD_LIVE.rewrites);
+  });
+
+  it("gives the same config when merged twice", () => {
+    for (const live of [NEW_LIVE, OLD_LIVE]) expect(deploy(deploy(live))).toEqual(deploy(live));
+  });
+
+  // verify.mjs demands an uncached page, and it is the root's `**` header that says so.
+  it("keeps the game's page uncached and its assets immutable under the root owner's rules", () => {
+    const covers = (glob, path) => glob === "**" || glob === path || (glob.endsWith("/**") && path.startsWith(glob.slice(0, -2)));
+    // A later header rule overrides an earlier one.
+    const cacheControl = (config, path) =>
+      Object.assign({}, ...config.headers.filter((r) => covers(r.glob, path)).map((r) => r.headers))["Cache-Control"];
+    const merged = deploy(NEW_LIVE);
+    expect(cacheControl(merged, "/dayhike/")).toBe("no-cache");
+    expect(cacheControl(merged, "/dayhike/assets/app-1.js")).toBe("public, max-age=31536000, immutable");
   });
 });

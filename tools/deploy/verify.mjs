@@ -17,13 +17,11 @@ import { validateLatest } from './lib/desktopRelease.mjs';
 import { filmUrls, findChunkNames, findModelUrls, findTextureUrls } from './lib/modelUrls.mjs';
 import { reach } from './lib/reach.mjs';
 import { checkQueries, dryRunQuery, QUERIES_DIR, savedQueries } from '../telemetry/lib/checkQueries.mjs';
-import { GAMES_INDEX } from './lib/redirectPage.mjs';
 
 const siteUrl = tfOutput('site_url');
 const signalingUrl = tfOutput('signaling_url');
 const telemetryUrl = tfOutput('telemetry_url');
 const siteOrigin = new URL(siteUrl).origin;
-const legacyHost = tfOutput('legacy_domain_name');
 
 /** The admin page's address on the shared admin host, where the old one under the site redirects (tools/deploy/site.rules.json). */
 const ADMIN_HOST_PAGE = 'https://admin.csarko.sh/game-dayhike/';
@@ -63,16 +61,9 @@ async function verify() {
   const deep = await reach(`${siteUrl}/game/3f2504e0-4f89-41d3-9a0c-0305e82c3301`);
   check(deep.status === 200, 'a /game/<uuid> link resolves', `got ${deep.status}`);
 
-  // 2b. The new root 301s to the list of games on csarko.sh (tools/deploy/site.rules.json).
-  const root = await reach(`${siteOrigin}/`, { redirect: 'manual' });
-  check(
-    root.status === 301 && root.headers.get('location') === GAMES_INDEX,
-    `${siteOrigin}/ redirects to ${GAMES_INDEX}`,
-    `status ${root.status}, location ${root.headers.get('location')}`,
-  );
-
-  // 2b'. What search engines read (tools/deploy/lib/site.mjs, client/index.html): a description and
-  // a canonical on the page, a robots.txt at the root naming the game's sitemap, and that sitemap.
+  // 2b. What search engines read (tools/deploy/lib/site.mjs, client/index.html): a description and
+  // a canonical on the page, a robots.txt at the root (csarko.sh's repository publishes it) naming
+  // the game's sitemap, and that sitemap.
   check(html.includes('<meta name="description"'), 'index.html carries a description', 'no description meta');
   check(html.includes(`<link rel="canonical" href="${siteUrl}/"`), `index.html is canonical at ${siteUrl}/`, 'no or another canonical');
   // The connection hints for csarko.sh's collector, which the page's beacon reaches cross-origin
@@ -97,18 +88,6 @@ async function verify() {
     `${siteUrl}/sitemap.xml lists the game`,
     `status ${sitemap.status}, body ${sitemapText.slice(0, 80)}`,
   );
-
-  // 2c. An old-host link and a stray path on the new host both serve the
-  // redirect page, which carries the game's base URL and the list of games.
-  for (const target of [`https://${legacyHost}/game/3f2504e0-4f89-41d3-9a0c-0305e82c3301?cmd=x`, `${siteOrigin}/not-a-page`]) {
-    const res = await reach(target, { redirect: 'manual' });
-    const body = res.status === 200 ? await res.text() : '';
-    check(
-      res.status === 200 && body.includes(`"base":"${siteUrl}"`) && body.includes(GAMES_INDEX) && body.includes('function redirectTarget'),
-      `${target} serves the redirect page`,
-      `status ${res.status}${body ? '' : ', empty body'}`,
-    );
-  }
 
   // 3. The hashed bundle is cached hard — and, more importantly, was built
   // against the real signaling URL.
