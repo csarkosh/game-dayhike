@@ -663,7 +663,8 @@ the engine choice after it. Where the two meet:
   `/credits` is
   (`router.ts`'s `Panel`, `navigateToPanel`, `leavePanel`; `landing.ts`'s class
   toggle; the browser's Back button pops it). Present in every build, and for a
-  follower too: the setting is the player's own.
+  follower too: the setting is the player's own. *Since 2026-12-27* the title
+  has no Downloads, and the order is Play → Settings → Credits.
 - **Pause screen.** Resume → **Settings** → Exit. Settings swaps the pause
   panel for the Settings panel in place, with the same fade the landing's panels
   use; Back and Escape return to the pause panel.

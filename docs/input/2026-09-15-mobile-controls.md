@@ -269,7 +269,7 @@ and **667 × 375** landscape.
   to 40 % and keeps the corner.
 - The Downloads panel hides the two desktop download cards behind a one-line note on touch
   ("Day Hike is a desktop download; play in the browser here."), since a phone cannot install
-  either.
+  either. *Since 2026-12-27* the title has no Downloads panel, on any screen.
 
 ## Files
 

@@ -114,7 +114,7 @@ The events, in the order a session makes them:
 | `page` | `kind`: landing, downloads, credits, settings, party, game, scene | every render of a route |
 | `visibility` | `state`: hidden, visible | every `visibilitychange`; the last `hidden` is "last seen" for a page that never sends `end` |
 | `settings` | `choice` | a graphics choice saved |
-| `download` | `platform` | a download link on the landing page followed |
+| `download` | `platform` | a download link followed on the page for browsers that cannot run the game (until 2026-12-27 the landing page's too, and `page` had `downloads` as that panel; since then `downloads` is the title at its old address) |
 | `play` | `party` | Play pressed |
 | `invite`, `join` | | an attempt to make or join a lobby begins |
 | `lobby_joined` | `kind`, `ms`, `members`, `role` | the lobby answered |

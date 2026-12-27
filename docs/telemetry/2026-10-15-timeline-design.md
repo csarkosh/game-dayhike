@@ -21,7 +21,8 @@ format, the server and the queries together, and is the contract between the thr
   browser; `?telemetry=on` forgets it, as it forgets `off`).
 - **New events:** `visibility {state}` on every `visibilitychange` (`hidden` or `visible`; the
   last `hidden` is "last seen" when no `end` arrives); `settings {choice}` when a graphics
-  choice is saved; `download {platform}` on a landing-page download link; `invite_copied`;
+  choice is saved; `download {platform}` on a landing-page download link (since
+  2026-12-27 on the page for browsers that cannot run the game alone); `invite_copied`;
   `lobby_change` gains `joined` and `left` counts beside `members`. `end` stays as it is, on
   `pagehide` only.
 

@@ -80,6 +80,11 @@ Ctrl, Alt or Cmd held and never typed into a form field. For a keyboard the
 button carries the key beside the speaker, drawn as the HUD's Pause button
 and lamp hint draw theirs; a touch screen's is the speaker alone.
 
+*Since 2026-12-27:* on the web's title screen the button stands under the
+Games link, 68 px from the top, and glides up to its corner when the title
+leaves for a hike, Settings or Credits (`client/src/game/titleCorners.ts`).
+Everywhere else, and on the desktop app's title, it is where it was.
+
 The intro's own sound button is gone with it. A follower's film still
 starts muted, as a browser plays a film without a gesture no other way;
 the page's first gesture, a press or a key, turns its track on unless the
