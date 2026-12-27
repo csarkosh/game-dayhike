@@ -30,6 +30,10 @@ describe("landingModel on the web", () => {
       expect(view.update).toBeUndefined();
     }
   });
+  it("has the title's corners, for a follower too", () => {
+    expect(landingModel({ desktop: false, host: "other", latest: null }).corners).toBe(true);
+    expect(landingModel({ desktop: false, host: "other", latest: null, follower: true }).corners).toBe(true);
+  });
   it("replaces Play with a waiting line for a lobby follower", () => {
     const view = landingModel({ desktop: false, host: "other", latest: null, follower: true });
     expect(view.play).toBeUndefined();
@@ -38,6 +42,10 @@ describe("landingModel on the web", () => {
 });
 
 describe("landingModel on desktop", () => {
+  it("has no corners: the app's window has no way back from another page", () => {
+    expect(landingModel({ desktop: true, host: "darwin-arm64", appVersion: "1.2.0", latest })).not.toHaveProperty("corners");
+    expect(landingModel({ desktop: true, host: "win32-x64", latest: null, follower: true })).not.toHaveProperty("corners");
+  });
   it("shows the join field and version", () => {
     const view = landingModel({ desktop: true, host: "darwin-arm64", appVersion: "1.2.0", latest });
     expect(view.play).toEqual({ label: "Play" });
@@ -117,18 +125,19 @@ describe("the Settings entry", () => {
 describe("the painted title", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  /** Every element of the title as `renderLanding` paints it for `input`. */
-  function painted(input: LandingInput) {
+  /** The title as `renderLanding` paints it for `input`, and its elements as they are when asked. */
+  function title(input: LandingInput) {
     const doc = installStandInDom();
     const container = doc.createElement("div");
     doc.body.append(container);
     const noop = () => {};
-    renderLanding(asHtml(container), landingModel(input), {
+    const handle = renderLanding(asHtml(container), landingModel(input), {
       onCreate: noop, onJoin: noop, onSettings: noop, onChooseTier: noop,
       onChooseMode: noop, onCredits: noop, onBack: noop,
     });
-    return container.descendants().filter((el) => el.tagName !== "STYLE");
+    return { handle, elements: () => container.descendants().filter((el) => el.tagName !== "STYLE") };
   }
+  const painted = (input: LandingInput) => title(input).elements();
 
   it("has nothing that offers downloads, on the web or in the desktop app", () => {
     const inputs: LandingInput[] = [
@@ -142,6 +151,29 @@ describe("the painted title", () => {
       expect(elements.filter((el) => el.classList.contains("downloads") || el.classList.contains("download"))).toEqual([]);
       expect(elements.filter((el) => el.textContent.includes("Downloads"))).toEqual([]);
     }
+  });
+
+  it("has the way to all the games and the account's box once each, after Play and the tokens line", () => {
+    const web: LandingInput = { desktop: false, host: "darwin-arm64", latest: null };
+    const { handle, elements } = title(web);
+    const corners = () => elements().filter((el) => el.classList.contains("games-link") || el.classList.contains("acct-slot"));
+    const first = corners();
+    handle.setView(landingModel({ ...web, follower: true }));
+    handle.setView(landingModel(web));
+    expect(corners()).toEqual(first);
+    expect(first.map((el) => [el.className, el.parent?.className])).toEqual([["games-link", "landing"], ["acct-slot", "landing"]]);
+    // The page's order is the keyboard's and a controller's: Play and the tokens line are reached before either corner.
+    const order = elements();
+    const play = order.find((el) => el.id === "create")!;
+    const tokens = order.find((el) => el.classList.contains("tokens"))!;
+    expect(order.indexOf(play)).toBeLessThan(order.indexOf(tokens));
+    expect(order.indexOf(tokens)).toBeLessThan(order.indexOf(first[0]!));
+  });
+
+  it("has neither in the desktop app, which keeps its tokens line", () => {
+    const elements = painted({ desktop: true, host: "darwin-arm64", appVersion: "1.2.0", latest: null });
+    expect(elements.filter((el) => el.classList.contains("games-link") || el.classList.contains("acct-slot"))).toEqual([]);
+    expect(elements.filter((el) => el.classList.contains("tokens"))).toHaveLength(1);
   });
 
   it("still links the desktop app to its newer build", () => {

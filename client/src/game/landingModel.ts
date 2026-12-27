@@ -65,6 +65,9 @@ export type LandingView = {
   settings: { label: string };
   /** The Settings panel's content. */
   settingsPage: SettingsView;
+  /** The way back to all the games and the account's circle, at the title's top corners. On the web alone: the
+   * desktop app's window has no way back from another page. */
+  corners?: true;
   /** Why the last hike ended, when it ended on its own. */
   notice?: string;
   join?: { placeholder: string; error?: string };
@@ -88,7 +91,10 @@ export function landingModel(input: LandingInput): LandingView {
   if (input.follower) view.waiting = WAITING_FOR_HOST;
   else view.play = input.launching ? { label: "Loading…", busy: true } : { label: "Play" };
 
-  if (!input.desktop) return view;
+  if (!input.desktop) {
+    view.corners = true;
+    return view;
+  }
 
   if (!input.follower) view.join = { placeholder: "Paste an invite link or lobby id", error: input.joinError };
   if (input.appVersion) view.versionLabel = `v${input.appVersion}`;

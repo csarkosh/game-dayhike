@@ -232,16 +232,28 @@ const STYLE = `
     position: absolute; right: 0.75rem; bottom: 0.5rem;
     font-size: 0.75rem; color: rgba(255, 255, 255, 0.35);
   }
-  /* Buy me tokens: the donate page's door, once, in the bottom-left corner
-     at the roster's inset. The body copy's size, weight and muted colour, no
-     colour of its own on the words and nothing that moves: the icon is the
-     only colour, a pixel sprite one line tall, on the baseline (tokens.ts).
-     Positioned in the landing's box, not fixed, so it leaves with the title
-     screen and is never there, or focusable, during a hike. */
+  /* Buy me tokens: the donate page's door, once, small at the bottom centre.
+     The body copy's weight and muted colour, which stays over 4.5:1 on the
+     brightest the picture gets under the vignette there, no colour of its own
+     on the words: the icon is the only colour, a pixel sprite one line tall,
+     on the baseline (tokens.ts). Positioned in the landing's box, not fixed,
+     so it leaves with the title screen and is never there, or focusable,
+     during a hike. */
   .landing a.tokens {
-    position: absolute; left: 0.75rem; bottom: 0.75rem;
-    font-size: 1rem; font-weight: normal; line-height: 1.25;
+    position: absolute; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+    font-size: 12px; font-weight: normal; line-height: 16px;
     color: rgba(255, 255, 255, 0.62); text-decoration: none; white-space: nowrap;
+    transition: opacity 200ms cubic-bezier(0.05, 0.7, 0.1, 1), visibility 0s;
+  }
+  /* 44 px to touch, reaching up from under the line; the party box lies over it. */
+  .landing a.tokens::after { content: ""; position: absolute; left: -12px; right: -12px; bottom: -10px; height: 44px; }
+  /* Settings and Credits have no such line: it leaves with the home panel's buttons. */
+  .landing:is(.show-settings, .show-credits) > a.tokens {
+    opacity: 0; visibility: hidden;
+    transition: opacity 150ms cubic-bezier(0.3, 0, 0.8, 0.15), visibility 0s linear 150ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .landing > a.tokens, .landing:is(.show-settings, .show-credits) > a.tokens { transition: none; }
   }
   .landing a.tokens:hover { text-decoration: underline; text-underline-offset: 0.2em; }
   .landing a.tokens:focus-visible { outline: 2px solid var(--btn-edge-lit); outline-offset: 3px; }
@@ -251,20 +263,17 @@ const STYLE = `
   /* The roster beside the line. This sheet lives only while the title screen
      does, so these rules reach the roster there and never during a hike
      (body .roster outranks roster.ts's own .roster, whose sheet comes later).
-     Above the roster's collapse the two share the bottom edge, so the roster
-     is capped short of the line's band: its two insets, the band, a gap, and
-     its own padding and border, since max-width sizes its content box.
-     --tokens-band is the line's width reserved, set here and nowhere else;
-     the line itself is about 9.6rem at 1rem. */
-  :root {
-    --tokens-band: 10.5rem;
-    --roster-cap: calc(100vw - 0.75rem - var(--tokens-band) - 0.5rem - 0.75rem - 1.2rem - 2px);
+     From 720 px the two share the bottom edge, so the roster is capped short
+     of the centred line; narrower, it stands over the line. In a low window
+     the cap keeps it beside the buttons as well, at any width. */
+  @media (min-width: 720px) {
+    body .roster { max-width: min(22rem, calc(50vw - 6.5rem)); }
   }
-  @media (min-width: 481px) {
-    body .roster { max-width: min(22rem, var(--roster-cap)); }
+  @media (max-width: 719px) {
+    body .roster { bottom: calc(36px + env(safe-area-inset-bottom, 0px)); }
   }
   @media (min-width: 481px) and (max-height: 420px) {
-    body .roster { max-width: min(40vw, var(--roster-cap)); }
+    body .roster { max-width: min(40vw, calc(50vw - 6.5rem)); }
   }
   /* A name too long for the capped roster ends in an ellipsis rather than
      wrapping or widening it; the host mark beside it keeps its size. The
@@ -277,23 +286,49 @@ const STYLE = `
      16 px gutters and nothing wider than the viewport. */
   @media (max-width: 480px) {
     /* The roster is a fixed full-width panel at the bottom here (roster.ts),
-       and publishes its height; leaving that much room keeps every panel's
-       last control — Back, the last credit — above it however big the party. */
-    .landing .panel { padding: 1rem 1rem calc(var(--roster-height, 0px) + 1.5rem + 1.0625rem + 0.5rem); gap: 0.6rem; }
+       over the tokens line, and publishes its height; leaving room for both
+       keeps every panel's last control — Back, the last credit — above them
+       however big the party. */
+    .landing .panel { padding: 1rem 1rem calc(var(--roster-height, 0px) + 36px + 0.75rem + env(safe-area-inset-bottom, 0px)); gap: 0.6rem; }
     .landing h1 { font-size: 1.4rem; letter-spacing: 0.1em; }
     .landing p { font-size: 0.85rem; max-width: 100%; }
     .landing button { width: 100%; max-width: 20rem; margin-top: 0.75rem; }
     .landing button.secondary { width: auto; }
     .landing form.join { width: 100%; max-width: 20rem; }
     .landing form.join input { width: 100%; max-width: none; min-width: 0; }
-    /* The roster collapses to a full-width panel here (roster.ts), and the
-       line moves under it, in its column: the roster's own 1rem inset, the
-       body copy's phone size, and the roster lifted by the line's band
-       (0.75rem inset, 0.85rem at 1.25 lines, a 0.5rem gap), which the
-       panels' reservation above leaves room for too. The only width at
-       which the roster leaves its bottom inset. */
-    .landing a.tokens { left: 1rem; font-size: 0.85rem; }
-    body .roster { bottom: calc(0.75rem + 1.0625rem + 0.5rem); }
+  }
+  /* The title's corners (titleCorners.ts): Games at the top left, the sound
+     button under it down to 112 px, the account's circle at the top right. In
+     a narrow, short window the sentence under the name would reach the sound
+     button, so the home panel begins under it, and ends over the roster and
+     the line: what does not fit scrolls, and is cut at those edges. */
+  @media (max-width: 599px) and (max-height: 729px) {
+    .landing:has(> .games-link) .panel.home {
+      top: calc(112px + env(safe-area-inset-top, 0px));
+      bottom: calc(var(--roster-height, 0px) + 36px + 0.75rem + env(safe-area-inset-bottom, 0px));
+      padding-top: 0; padding-bottom: 0;
+    }
+  }
+  /* A low window: what the home panel holds closes up. */
+  @media (max-height: 480px) {
+    .landing .panel.home { gap: 0.4rem; }
+    .landing .panel.home h1 { margin-bottom: 0; font-size: 1.4rem; }
+    .landing .panel.home p { font-size: 0.85rem; }
+    .landing .panel.home button { margin-top: 0; }
+    .landing .panel.home button:not(.secondary) { margin-top: 0.5rem; }
+  }
+  /* A low window wider than a phone's column (a phone held sideways): the
+     roster stands in the corner, so the home panel runs down to the line, and
+     the sentence keeps between the top corners instead, 8rem a side. */
+  @media (min-width: 481px) and (max-height: 480px) {
+    .landing .panel.home { bottom: calc(36px + env(safe-area-inset-bottom, 0px)); padding-top: 0.5rem; padding-bottom: 0; }
+    .landing:has(> .games-link) .panel.home { top: 0; }
+    .landing:has(> .games-link) .panel.home p { max-width: min(32rem, calc(100vw - 16rem)); }
+  }
+  /* Too narrow besides for the roster to stand clear of Settings and Credits:
+     they keep to the left of it. */
+  @media (min-width: 481px) and (max-width: 719px) and (max-height: 420px) {
+    .landing .panel:is(.settings, .credits) { right: calc(50vw - 4rem); }
   }
 `;
 
@@ -303,6 +338,7 @@ import { landingPanelFocus, type LandingPanel, type LandingView } from "./landin
 import { openerOf, renderSettings, type Opener } from "@csarkosh/engine/game/settings";
 import { tokensLink } from "@csarkosh/engine/game/tokens";
 import { HIKE_TOKENS_URL } from "../hikeIdentity.js";
+import { titleCorners } from "./titleCorners.js";
 import type { TierChoice } from "@csarkosh/engine/game/tierChoice";
 
 export type { LandingPanel } from "./landingModel.js";
@@ -384,8 +420,13 @@ export function renderLanding(
     onBack: handlers.onBack,
   });
 
-  // Last, so it paints over the panels it sits on and is the last tab stop.
+  // After the panels, so they paint over them and come after every button in the
+  // keyboard's order. The corners are made once a title, never by a repaint.
   root.append(home, settings, credits, tokensLink(HIKE_TOKENS_URL));
+  if (view.corners) {
+    const corners = titleCorners();
+    root.append(corners.games, corners.account);
+  }
   // How the Settings button was last pressed, taken once by the panel's
   // opening: the panel is reached otherwise too (the browser's Forward), and
   // with no press to go by it opens as for a pointer.

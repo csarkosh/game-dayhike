@@ -76,17 +76,26 @@ describe("the title screen's Buy me tokens line", () => {
     });
   });
 
-  it("caps the title screen's roster short of the line and ends a long name in an ellipsis", () => {
-    const { container } = title();
-    const sheet = container.descendants().find((el) => el.tagName === "STYLE")!.textContent;
-    // One place sets the line's band, and the cap above the collapse is taken from it.
-    expect(sheet.match(/--tokens-band:/g)).toHaveLength(1);
-    expect(sheet).toContain("--roster-cap: calc(100vw - 0.75rem - var(--tokens-band) - 0.5rem - 0.75rem - 1.2rem - 2px);");
-    expect(sheet).toContain("body .roster { max-width: min(22rem, var(--roster-cap)); }");
-    expect(sheet).toContain("body .roster li .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }");
-    // The roster stays on the bottom edge beside the line; nothing lifts it but the phone collapse.
-    expect(sheet).not.toContain(":has(");
+  const sheetOf = (container: StandInElement): string => container.descendants().find((el) => el.tagName === "STYLE")!.textContent;
+
+  it("stands at the bottom centre, small, with 44 px to touch, and leaves on Settings and Credits", () => {
+    const sheet = sheetOf(title().container);
+    const line = sheet.slice(sheet.indexOf(".landing a.tokens {"), sheet.indexOf("}", sheet.indexOf(".landing a.tokens {")));
+    expect(line).toContain("left: 50%; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);");
+    expect(line).toContain("font-size: 12px;");
+    expect(line).toContain("line-height: 16px;");
+    expect(sheet).toContain('.landing a.tokens::after { content: ""; position: absolute; left: -12px; right: -12px; bottom: -10px; height: 44px; }');
+    expect(sheet).toContain(".landing:is(.show-settings, .show-credits) > a.tokens {");
+  });
+
+  it("caps the title screen's roster beside the line, lifts it over the line where they would share a row, and ends a long name in an ellipsis", () => {
+    const sheet = sheetOf(title().container);
+    expect(sheet).toMatch(/@media \(min-width: 720px\) \{\s*body \.roster \{ max-width: min\(22rem, calc\(50vw - 6\.5rem\)\); \}/);
+    expect(sheet).toMatch(/@media \(max-width: 719px\) \{\s*body \.roster \{ bottom: calc\(36px \+ env\(safe-area-inset-bottom, 0px\)\); \}/);
     expect(sheet.match(/body \.roster \{ bottom:/g)).toHaveLength(1);
+    expect(sheet).toContain("body .roster li .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }");
+    expect(sheet).not.toContain("--tokens-band");
+    expect(sheet).not.toContain("--roster-cap");
   });
 
   it("leaves with the title screen: a hike's HUD carries none", () => {

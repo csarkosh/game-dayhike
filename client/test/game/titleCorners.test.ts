@@ -1,0 +1,119 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { asHtml, installStandInDom } from "@csarkosh/engine/testing/standInDom";
+import { titleCorners, TITLE_CORNERS_STYLE, type AccountScript } from "../../src/game/titleCorners.js";
+
+/** A stand-in page with a head, which the shared one has not. */
+function page() {
+  const doc = installStandInDom();
+  const head = doc.createElement("head");
+  Object.assign(doc, { head });
+  return { doc, head };
+}
+
+/** Past the account script's arrival, and anything it did. */
+const settled = (): Promise<unknown> => new Promise((r) => setTimeout(r));
+const noScript = async (): Promise<null> => null;
+
+describe("the way back to all the games", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("leads to all the games, in the whole window, a chevron before the word", () => {
+    page();
+    const { games } = titleCorners(noScript);
+    expect([games.tagName, games.getAttribute("href") ?? games.href, games.target]).toEqual(["A", "/", "_top"]);
+    expect(games.className).toBe("games-link");
+    expect(games.textContent).toBe("Games");
+    expect(games.children[0]!.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("starts the title afresh when the browser's Back brings the page back whole after Games", () => {
+    const { doc } = page();
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    const show = (persisted: boolean): void => doc.window.fire({ type: "pageshow", persisted } as never);
+    const { games } = titleCorners(noScript);
+    doc.body.append(games as never);
+    // Brought back whole with Games not pressed (another way out and back): the page is left as it is.
+    show(true);
+    expect(reload).not.toHaveBeenCalled();
+    games.click();
+    show(false);
+    expect(reload).not.toHaveBeenCalled();
+    show(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the account's circle", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("has the account's circle drawn in its box, under Day Hike's id", async () => {
+    page();
+    const mark = vi.fn<AccountScript["mark"]>();
+    const { account } = titleCorners(async () => ({ mark }));
+    expect(account.className).toBe("acct-slot");
+    await settled();
+    expect(mark).toHaveBeenCalledExactlyOnceWith("dayhike", account);
+  });
+
+  it("does not wait for the script: the box is there, empty, at once", () => {
+    page();
+    const { account } = titleCorners(() => new Promise<null>(() => undefined));
+    expect(asHtml(account as never).children.length).toBe(0);
+  });
+
+  it("leaves the box empty, and says nothing, where the script does not come or fails", async () => {
+    page();
+    const said = vi.spyOn(console, "error");
+    const failing: (() => Promise<AccountScript | null>)[] = [
+      noScript,
+      async () => {
+        throw new Error("blocked");
+      },
+      async () => ({
+        mark() {
+          throw new Error("old browser");
+        },
+      }),
+    ];
+    for (const load of failing) {
+      const { account } = titleCorners(load);
+      await settled(); // an unhandled rejection fails the run
+      expect(account.children.length).toBe(0);
+    }
+    expect(said).not.toHaveBeenCalled();
+    said.mockRestore();
+  });
+});
+
+describe("the sheet the corners need", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("puts its sheet on the page once, however often a title is made", () => {
+    const { head } = page();
+    titleCorners(noScript);
+    titleCorners(noScript);
+    const sheets = head.children.filter((el) => el.tagName === "STYLE" && el.id === "title-corners");
+    expect(sheets.map((el) => el.textContent)).toEqual([TITLE_CORNERS_STYLE]);
+  });
+
+  it("moves the sound button down on a title's home panel only", () => {
+    expect(TITLE_CORNERS_STYLE).toContain("body:has(.landing:not(.show-settings, .show-credits) > .games-link) .mute { top: calc(68px + env(safe-area-inset-top, 0px)); }");
+  });
+
+  it("glides the sound button between its two places, and moves it at once under reduced motion", () => {
+    const [moving, still] = TITLE_CORNERS_STYLE.split("@media (prefers-reduced-motion: reduce)");
+    expect(moving).toContain("body .mute { transition: top 300ms cubic-bezier(0.2, 0, 0, 1), opacity 120ms ease-out, background 80ms ease-out; }");
+    expect(still).toContain("body .mute { transition: opacity 120ms ease-out, background 80ms ease-out; }");
+  });
+
+  it("takes the link and the box away on Settings and Credits, after a fade, and moves nothing under reduced motion", () => {
+    expect(TITLE_CORNERS_STYLE).toContain(".landing:is(.show-settings, .show-credits) > :is(.games-link, .acct-slot)");
+    expect(TITLE_CORNERS_STYLE).toContain("visibility: hidden");
+    expect(TITLE_CORNERS_STYLE).toContain("@media (prefers-reduced-motion: reduce)");
+  });
+
+  it("lets no press into the box while it is empty", () => {
+    expect(TITLE_CORNERS_STYLE).toContain(".landing > .acct-slot:empty { pointer-events: none; }");
+  });
+});
