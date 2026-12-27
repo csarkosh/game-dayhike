@@ -2,7 +2,9 @@
  * The pieces at the top corners of the title screen: the way back to the page that lists all the games, and the box the
  * account's circle is drawn in. Both go into the title's `.landing` element, after its panels, so that the keyboard and a
  * controller reach every button of the title first. Their sheet stays on the page once a title has been made. The
- * sister game's `titleCorners.ts` is the same pieces, in its languages: change one, change both.
+ * sister game's `titleCorners.ts` is the same pieces, in its languages: change one, change both. Day Hike's alone, and
+ * not to be lost in a copy: the sheet's sound button rules (the sister has its glide from its page's own sheet), with
+ * their 150 ms wait off to Settings or Credits, and the link's and the box's 150 ms late arrival (`@starting-style`).
  */
 
 /** What the account site's script offers: `mark` draws the circle into `slot` and keeps it current. */
@@ -44,13 +46,17 @@ export const TITLE_CORNERS_STYLE = `
      has no movement of its own, so it is given here, with the rest of what the engine gives it. */
   body:has(.landing:not(.show-settings, .show-credits) > .games-link) .mute { top: calc(68px + env(safe-area-inset-top, 0px)); }
   body .mute { transition: top 300ms cubic-bezier(0.2, 0, 0, 1), opacity 120ms ease-out, background 80ms ease-out; }
+  /* Off to Settings or Credits it starts up once the link has faded, and so does not pass over it. */
+  @media (prefers-reduced-motion: no-preference) {
+    body:has(.landing:is(.show-settings, .show-credits) > .games-link) .mute { transition-delay: 150ms, 0s, 0s; }
+  }
   @media (prefers-reduced-motion: reduce) {
     .landing > :is(.games-link, .acct-slot), .landing:is(.show-settings, .show-credits) > :is(.games-link, .acct-slot) { transition: none; }
     body .mute { transition: opacity 120ms ease-out, background 80ms ease-out; }
   }
 `;
 
-/** The pages that have the sheet. */
+/** The pages that have the sheet, and listen for their own return. */
 const sheeted = new WeakSet<Document>();
 
 function installSheet(): void {
@@ -61,14 +67,15 @@ function installSheet(): void {
   style.textContent = TITLE_CORNERS_STYLE;
   // The stand-in document of the tests has no head.
   (document.head ?? document.body).append(style);
+  window.addEventListener("pageshow", startAfresh);
 }
 
 /**
- * The browser's Back from the games page can bring this page back whole from memory, as it was left, but the party's
- * connection ended when it was left: so such a page starts afresh.
+ * The browser's Back or Forward can bring a page back whole from memory, as it was left (by Games, by Back itself, by the address
+ * bar), but the party's connection ended when it was left: so a title that comes back so starts afresh. A hike in play is left as it is.
  */
 function startAfresh(event: PageTransitionEvent): void {
-  if (event.persisted) location.reload();
+  if (event.persisted && document.body.querySelector("div.landing") !== null) location.reload();
 }
 
 /** From the account site itself, so that the circle is always the one that site draws. */
@@ -89,7 +96,6 @@ export function titleCorners(load: () => Promise<AccountScript | null> = account
   const word = document.createElement("span");
   word.textContent = "Games";
   games.append(chevron, word);
-  games.addEventListener("click", () => window.addEventListener("pageshow", startAfresh));
 
   const account = document.createElement("div");
   account.className = "acct-slot";

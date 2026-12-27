@@ -274,14 +274,14 @@ describe("layer boundaries", () => {
     expect(definitions("takeNotice")).toEqual([]);
   });
 
-  it("answers a WebGPU failure without reloading the page: the game's one reload of its own is the title brought back whole after Games", () => {
+  it("answers a WebGPU failure without reloading the page: the game's one reload of its own is a title brought back whole from memory", () => {
     const calls = (pattern: RegExp): string[] =>
       filesUnder(SRC).flatMap((file) =>
         [...stripComments(readFileSync(file, "utf8")).matchAll(pattern)].map((m) => `${logical(file)}: ${m[0]}`),
       );
     expect(calls(/location\.replace\(/g)).toEqual([]);
-    // The browser's Back from the games page can restore the title from memory, its party's connection ended (titleCorners.ts).
-    expect(calls(/\S.*location\.reload\(.*/g)).toEqual(["game/titleCorners.ts: if (event.persisted) location.reload();"]);
+    // The browser's Back or Forward can restore the title from memory, its party's connection ended (titleCorners.ts).
+    expect(calls(/\S.*location\.reload\(.*/g)).toEqual(['game/titleCorners.ts: if (event.persisted && document.body.querySelector("div.landing") !== null) location.reload();']);
   });
 
   it("asks for a WebGPU adapter in one place, the GPU's signals, and never through Babylon's support check", () => {

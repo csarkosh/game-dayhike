@@ -268,7 +268,10 @@ const STYLE = `
      (body .roster outranks roster.ts's own .roster, whose sheet comes later).
      From 720 px the two share the bottom edge, so the roster is capped short
      of the centred line; narrower, it stands over the line. In a low window
-     the cap keeps it beside the buttons as well, at any width. */
+     the cap keeps it beside the buttons as well, at any width, and ends it
+     under the sentence: a party it cannot show whole scrolls. The height is
+     half the window's, as where the sentence ends goes by that (the home
+     panel centres), less or more by how far up the box stands. */
   @media (min-width: 720px) {
     body .roster { max-width: min(22rem, calc(50vw - 6.5rem)); }
   }
@@ -277,6 +280,10 @@ const STYLE = `
   }
   @media (min-width: 481px) and (max-height: 420px) {
     body .roster { max-width: min(40vw, calc(50vw - 6.5rem)); }
+    body .roster { max-height: calc(50dvh - 26px - env(safe-area-inset-bottom, 0px)); overflow-y: auto; }
+  }
+  @media (min-width: 720px) and (max-height: 420px) {
+    body .roster { max-height: calc(50dvh + 8px - env(safe-area-inset-bottom, 0px)); }
   }
   /* A name too long for the capped roster ends in an ellipsis rather than
      wrapping or widening it; the host mark beside it keeps its size. The
@@ -319,6 +326,8 @@ const STYLE = `
     .landing .panel.home p { font-size: 0.85rem; }
     .landing .panel.home button { margin-top: 0; }
     .landing .panel.home #create { margin-top: 0.5rem; }
+    .landing .panel.settings { gap: 0.4rem; }
+    .landing .panel.settings button { margin-top: 0; }
   }
   /* A low window wider than a phone's column (a phone held sideways): the
      sentence keeps between the top corners, 8rem a side, and the home panel
@@ -342,6 +351,11 @@ const STYLE = `
   }
   @media (min-width: 481px) and (max-width: 719px) and (min-height: 421px) and (max-height: 729px) {
     .landing .panel.home { bottom: calc(var(--roster-height, 0px) + 36px + 0.75rem + env(safe-area-inset-bottom, 0px)); padding-bottom: 0; }
+  }
+  /* A little too tall for the closing up above, and Credits on home would
+     still end under that edge. */
+  @media (min-width: 481px) and (max-width: 719px) and (min-height: 421px) and (max-height: 520px) {
+    .landing .panel.home { gap: 0.4rem; }
   }
   /* Too narrow besides for the roster to stand clear of Settings and Credits:
      they keep to the left of it, and to the right of the sound button. Under

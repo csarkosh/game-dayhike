@@ -26,19 +26,24 @@ describe("the way back to all the games", () => {
     expect(games.children[0]!.getAttribute("aria-hidden")).toBe("true");
   });
 
-  it("starts the title afresh when the browser's Back brings the page back whole after Games", () => {
+  it("starts a title afresh however it was left, when the page is brought back whole", () => {
     const { doc } = page();
     const reload = vi.fn();
     vi.stubGlobal("location", { reload });
     const show = (persisted: boolean): void => doc.window.fire({ type: "pageshow", persisted } as never);
-    const { games } = titleCorners(noScript);
-    doc.body.append(games as never);
-    // Brought back whole with Games not pressed (another way out and back): the page is left as it is.
-    show(true);
-    expect(reload).not.toHaveBeenCalled();
-    games.click();
+    const root = doc.createElement("div");
+    root.className = "landing";
+    doc.body.append(root);
+    // Two titles made, one listener: Games is not pressed, as for the browser's own Back.
+    titleCorners(noScript);
+    titleCorners(noScript);
     show(false);
     expect(reload).not.toHaveBeenCalled();
+    show(true);
+    expect(reload).toHaveBeenCalledTimes(1);
+    // The title gone, in play: the hike is not thrown away, also after Games was opened in another tab.
+    titleCorners(noScript).games.click();
+    root.remove();
     show(true);
     expect(reload).toHaveBeenCalledTimes(1);
   });
@@ -105,6 +110,14 @@ describe("the sheet the corners need", () => {
     const [moving, still] = TITLE_CORNERS_STYLE.split("@media (prefers-reduced-motion: reduce)");
     expect(moving).toContain("body .mute { transition: top 300ms cubic-bezier(0.2, 0, 0, 1), opacity 120ms ease-out, background 80ms ease-out; }");
     expect(still).toContain("body .mute { transition: opacity 120ms ease-out, background 80ms ease-out; }");
+  });
+
+  it("holds the sound button for the link's fade-out on the way to Settings and Credits, and not on the way to play", () => {
+    const [moving] = TITLE_CORNERS_STYLE.split("@media (prefers-reduced-motion: reduce)");
+    // Only while a title shows one of the two: with the title gone, or back on the home panel, it moves at once.
+    expect(moving).toContain(
+      "@media (prefers-reduced-motion: no-preference) {\n    body:has(.landing:is(.show-settings, .show-credits) > .games-link) .mute { transition-delay: 150ms, 0s, 0s; }\n  }",
+    );
   });
 
   it("takes the link and the box away on Settings and Credits, after a fade, and moves nothing under reduced motion", () => {

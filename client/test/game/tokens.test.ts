@@ -116,6 +116,23 @@ describe("the title screen's Buy me tokens line", () => {
     expect(under(sheet, "(min-width: 481px) and (max-height: 420px)")).toContain(".landing:has(> .games-link) .panel.home { bottom: calc(36px + env(safe-area-inset-bottom, 0px)); }");
   });
 
+  it("bounds the party box of a low window under the sentence, and lets it scroll", () => {
+    const sheet = sheetOf(title().container);
+    expect(under(sheet, "(min-width: 481px) and (max-height: 420px)")).toContain(
+      "body .roster { max-height: calc(50dvh - 26px - env(safe-area-inset-bottom, 0px)); overflow-y: auto; }",
+    );
+    // From 720 px it stands 24 px lower, and the sentence is never more than two lines.
+    expect(under(sheet, "(min-width: 720px) and (max-height: 420px)")).toContain("body .roster { max-height: calc(50dvh + 8px - env(safe-area-inset-bottom, 0px)); }");
+  });
+
+  it("closes Settings up in a low window, so that Back ends over the party box", () => {
+    const sheet = sheetOf(title().container);
+    expect(under(sheet, "(max-height: 480px)")).toContain(".landing .panel.settings { gap: 0.4rem; }");
+    expect(under(sheet, "(max-height: 480px)")).toContain(".landing .panel.settings button { margin-top: 0; }");
+    // A little taller, where the party box stands under the buttons, the home panel closes up too, for Credits.
+    expect(under(sheet, "(min-width: 481px) and (max-width: 719px) and (min-height: 421px) and (max-height: 520px)")).toContain(".landing .panel.home { gap: 0.4rem; }");
+  });
+
   it("ends the panels over the party box where it stands under their buttons", () => {
     const sheet = sheetOf(title().container);
     expect(under(sheet, "(min-width: 481px) and (max-width: 719px) and (min-height: 421px)")).toContain(
