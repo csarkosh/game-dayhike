@@ -32,8 +32,8 @@ The site is `games.csarko.sh` with the game under `/dayhike`; `game.csarko.sh` i
 second custom domain on the same Firebase site, which since 2026-12-27 answers every request
 with a 301 to the same path and query on `games.csarko.sh` (`redirect_target`; its certificate
 and DNS record have to stay for that). The site's root (the front page at
-`games.csarko.sh/`, the page for unknown addresses, which still sends old Day Hike links on
-to the game, favicon and `robots.txt`) belongs to csarko.sh's repository (`fronts/` there),
+`games.csarko.sh/`, the page for unknown addresses, which still sends old invitations
+and hike links on to the game, favicon and `robots.txt`) belongs to csarko.sh's repository (`fronts/` there),
 and a deploy from here publishes `/dayhike` and nothing else. **Merge `origin/main` before
 deploying from an older branch: an older deploy puts the old forward back over the front
 page.** Both domains are Terraform-managed (`module.gcp_hosting` has `this` and `legacy`;
@@ -48,7 +48,8 @@ until then games.csarko.sh answers with a certificate error and the redirect fro
 old host sends players into it.
 
 What a player had saved under the old address stays there: a browser keeps storage by address,
-and no page of ours runs on the old one any more.
+and no page of ours runs on the old one any more. **Merge `origin/main` before a
+`terraform apply` too:** a checkout without `redirect_target` plans to take the redirect away.
 
 ## The sequence
 
@@ -100,9 +101,9 @@ a signaling server that answers HTTP but refuses a real WebSocket join.
 
 ## What the scripts need, and what they no longer need
 
-The scripts read eleven values describing production: project, the two Cloud Run
+The scripts read twelve values describing production: project, the two Cloud Run
 services and their URLs, the telemetry dataset, Artifact Registry path, Firebase site,
-public site URL, and the downloads bucket and its URL.
+public site URL, the old hostname, and the downloads bucket and its URL.
 
 They come from `tools/deploy/production.json`, which is **committed**, with Terraform
 outputs taking precedence when its state is reachable. This matters for concurrent
