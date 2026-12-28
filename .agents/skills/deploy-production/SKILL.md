@@ -29,7 +29,9 @@ thing standing between a mistake and production.**
 ## The domain move (2026-09)
 
 The site is `games.csarko.sh` with the game under `/dayhike`; `game.csarko.sh` is a
-second custom domain on the same Firebase site. The site's root (the front page at
+second custom domain on the same Firebase site, which since 2026-12-27 answers every request
+with a 301 to the same path and query on `games.csarko.sh` (`redirect_target`; its certificate
+and DNS record have to stay for that). The site's root (the front page at
 `games.csarko.sh/`, the page for unknown addresses, which still sends old Day Hike links on
 to the game, favicon and `robots.txt`) belongs to csarko.sh's repository (`fronts/` there),
 and a deploy from here publishes `/dayhike` and nothing else. **Merge `origin/main` before
@@ -44,6 +46,9 @@ lets the first apply finish; issuance completes minutes to hours later. Check wi
 console. **Do not deploy the client to the new path until the certificate is ACTIVE** —
 until then games.csarko.sh answers with a certificate error and the redirect from the
 old host sends players into it.
+
+What a player had saved under the old address stays there: a browser keeps storage by address,
+and no page of ours runs on the old one any more.
 
 ## The sequence
 

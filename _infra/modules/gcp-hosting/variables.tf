@@ -14,5 +14,6 @@ variable "domain_name" {
 }
 
 variable "legacy_domain_name" {
-  type = string
+  description = "The old hostname. It answers every request with a 301 to domain_name."
+  type        = string
 }

@@ -22,6 +22,7 @@ const siteUrl = tfOutput('site_url');
 const signalingUrl = tfOutput('signaling_url');
 const telemetryUrl = tfOutput('telemetry_url');
 const siteOrigin = new URL(siteUrl).origin;
+const legacyOrigin = `https://${tfOutput('legacy_domain_name')}`;
 
 /** The admin page's address on the shared admin host, where the old one under the site redirects (tools/deploy/site.rules.json). */
 const ADMIN_HOST_PAGE = 'https://admin.csarko.sh/game-dayhike/';
@@ -60,6 +61,18 @@ async function verify() {
   // 2. A deep game link resolves rather than 404ing, so the SPA rewrite works.
   const deep = await reach(`${siteUrl}/game/3f2504e0-4f89-41d3-9a0c-0305e82c3301`);
   check(deep.status === 200, 'a /game/<uuid> link resolves', `got ${deep.status}`);
+
+  // 2a. The old hostname serves nothing of its own: every address there leads to the same one here, path
+  // and query kept (_infra/modules/gcp-hosting, `legacy`). An invitation from before the move has no
+  // /dayhike in it; the page for unknown addresses, csarko.sh's, adds that.
+  for (const path of ['/dayhike/?x=1', '/game/3f2504e0-4f89-41d3-9a0c-0305e82c3301', '/redhunt/?x=1']) {
+    const old = await reach(`${legacyOrigin}${path}`, { redirect: 'manual' });
+    check(
+      old.status === 301 && old.headers.get('location') === `${siteOrigin}${path}`,
+      `${legacyOrigin}${path} redirects to ${siteOrigin}${path}`,
+      `status ${old.status}, location ${old.headers.get('location')}`,
+    );
+  }
 
   // 2b. What search engines read (tools/deploy/lib/site.mjs, client/index.html): a description and
   // a canonical on the page, a robots.txt at the root (csarko.sh's repository publishes it) naming

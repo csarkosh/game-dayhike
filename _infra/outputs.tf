@@ -66,7 +66,7 @@ output "site_url" {
 }
 
 output "legacy_domain_name" {
-  description = "The old hostname; serves only the redirect page"
+  description = "The old hostname; redirects to domain_name"
   value       = var.legacy_domain_name
 }
 

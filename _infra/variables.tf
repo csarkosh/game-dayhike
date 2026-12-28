@@ -22,7 +22,7 @@ variable "domain_name" {
 }
 
 variable "legacy_domain_name" {
-  description = "The hostname the game used to live on. Kept as a second custom domain that serves the redirect page."
+  description = "The hostname the games used to live on. Kept as a second custom domain that redirects to domain_name, path and query preserved."
   type        = string
   default     = "game.csarko.sh"
 }
